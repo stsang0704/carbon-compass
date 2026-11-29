@@ -1,6 +1,9 @@
+import { changedHabitIds as habitDiff, sameAnswer } from "../data/habits";
 import type { RecId } from "../data/recommendations";
 import { calculate } from "./calculate";
-import type { Answers } from "./types";
+import { formatCarbon } from "./format";
+import type { Answers, Category, HabitId } from "./types";
+import { categories, habitOrder } from "./types";
 
 /** Personal reflection only. These choices never enter calculate(). */
 export type ReflectionChoice = "not-yet" | "trying" | "habit";
@@ -13,10 +16,14 @@ export const reflectionOptions: { id: ReflectionChoice; label: string }[] = [
 
 export type CheckInSnapshot = {
   month: string;
+  /** ISO time of a habit update. Older monthly snapshots omit this. */
+  savedAt?: string;
   answers: Answers;
   carbonKg: number;
   selectedRecIds: RecId[];
   reflections: Partial<Record<RecId, ReflectionChoice>>;
+  changedHabitIds?: HabitId[];
+  changedCategories?: Category[];
 };
 
 export type ChangeDirection = "decrease" | "increase" | "same" | "unavailable";
@@ -58,13 +65,46 @@ export function footprintComparison(fromKg: number, toKg: number, fromLabel: str
   return `About ${delta} kg CO₂e ${direction} than ${fromLabel}. ${change.label}.`;
 }
 
-/** One snapshot per month. A later save for that month replaces it. */
+/** Older helper. A later save for the same month replaces that month. New habit updates use appendAssessment. */
 export function upsertCheckIn(existing: CheckInSnapshot[] | undefined, next: CheckInSnapshot): CheckInSnapshot[] {
   const list = [...(existing ?? [])];
-  const index = list.findIndex((item) => item.month === next.month);
+  const index = list.findIndex((item) => item.month === next.month && !item.savedAt && !next.savedAt);
   if (index >= 0) list[index] = next;
   else list.push(next);
-  return list.sort((left, right) => left.month.localeCompare(right.month));
+  return list.sort(compareSnapshots);
+}
+
+/** Adds a dated snapshot. An unchanged set of answers does not create another entry. */
+export function appendAssessment(existing: CheckInSnapshot[] | undefined, next: CheckInSnapshot): CheckInSnapshot[] {
+  const list = [...(existing ?? [])];
+  const latest = latestCheckIn(list);
+  const prior = latest?.answers;
+  if (prior && sameAnswers(prior, next.answers)) return list.sort(compareSnapshots);
+  list.push(next);
+  return list.sort(compareSnapshots);
+}
+
+export function assessmentTime(snapshot: Pick<CheckInSnapshot, "month" | "savedAt">): string {
+  if (snapshot.savedAt && !Number.isNaN(Date.parse(snapshot.savedAt))) return snapshot.savedAt;
+  return `${snapshot.month}-01T00:00:00.000Z`;
+}
+
+export function sameAnswers(left: Answers, right: Answers): boolean {
+  return habitOrder.every((id) => sameAnswer(left[id], right[id])) &&
+    sameAnswer(left.heatSource, right.heatSource) &&
+    sameAnswer(left.showerMinutes, right.showerMinutes) &&
+    sameAnswer(left.insulationFactor, right.insulationFactor) &&
+    sameAnswer(left.secondhandShare, right.secondhandShare);
+}
+
+export function annualChangeSentence(fromKg: number, toKg: number): string {
+  if (!Number.isFinite(fromKg) || !Number.isFinite(toKg) || Math.abs(toKg - fromKg) < 0.5) {
+    return "Your estimated annual footprint is about the same.";
+  }
+  const amount = formatCarbon(Math.abs(toKg - fromKg));
+  const unit = amount.unit === "t" ? "tonnes" : amount.unit;
+  const direction = toKg < fromKg ? "lower" : "higher";
+  return `Your estimated annual footprint is now ${amount.value} ${unit} CO₂e ${direction}.`;
 }
 
 export function checkInForMonth(checkIns: CheckInSnapshot[] | undefined, month: string): CheckInSnapshot | null {
@@ -72,7 +112,11 @@ export function checkInForMonth(checkIns: CheckInSnapshot[] | undefined, month: 
 }
 
 export function latestCheckIn(checkIns: CheckInSnapshot[] | undefined): CheckInSnapshot | null {
-  return [...(checkIns ?? [])].sort((left, right) => left.month.localeCompare(right.month)).at(-1) ?? null;
+  return [...(checkIns ?? [])].sort(compareSnapshots).at(-1) ?? null;
+}
+
+export function latestAnswers(baseline: Answers, checkIns: CheckInSnapshot[] | undefined): Answers {
+  return cloneAnswers(latestCheckIn(checkIns)?.answers ?? baseline);
 }
 
 /** The snapshot from an earlier month. A snapshot already stored for `month` is not the previous one. */
@@ -94,8 +138,10 @@ export function answersForCheckIn(baseline: Answers, checkIns: CheckInSnapshot[]
 }
 
 export function buildSnapshot(input: {
-  month: string;
+  month?: string;
+  savedAt?: string;
   answers: Answers;
+  previous?: Answers | null;
   selectedRecIds: readonly RecId[];
   reflections: Partial<Record<RecId, ReflectionChoice>>;
 }): CheckInSnapshot {
@@ -106,12 +152,18 @@ export function buildSnapshot(input: {
     const choice = input.reflections[id];
     if (choice) reflections[id] = choice;
   }
+  const savedAt = input.savedAt && !Number.isNaN(Date.parse(input.savedAt)) ? input.savedAt : undefined;
+  const month = input.month ?? monthFromTime(savedAt);
+  const changed = input.previous ? habitDiff(input.previous, answers) : [];
   return {
-    month: input.month,
+    month,
+    savedAt,
     answers,
     carbonKg: footprintKg(answers),
     selectedRecIds,
     reflections,
+    changedHabitIds: changed,
+    changedCategories: categoriesForHabits(changed),
   };
 }
 
@@ -132,6 +184,33 @@ export function effortMessage(direction: ChangeDirection): string {
   return "Every step counts. Change takes time, and there's always something new to explore.";
 }
 
+function compareSnapshots(left: CheckInSnapshot, right: CheckInSnapshot): number {
+  return assessmentTime(left).localeCompare(assessmentTime(right));
+}
+
+function monthFromTime(savedAt: string | undefined): string {
+  const date = savedAt ? new Date(savedAt) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function categoriesForHabits(ids: HabitId[]): Category[] {
+  const found = new Set<Category>();
+  for (const id of ids) {
+    const category = habitCategory(id);
+    if (category) found.add(category);
+  }
+  return categories.map((category) => category.id).filter((id) => found.has(id));
+}
+
+function habitCategory(id: HabitId): Category | null {
+  if (id === "dietShare" || id === "foodWaste") return "food";
+  if (id === "milesPerWeek" || id === "flightsPerYear") return "travel";
+  if (id === "homeType" || id === "winterTempF") return "home";
+  if (id === "clothesPerSeason" || id === "ordersPerMonth") return "stuff";
+  return null;
+}
+
 /** Share of the longer bar, from 0 to 100. Both bars use the same maximum. */
 export function barShare(valueKg: number, maxKg: number): number {
   if (!Number.isFinite(valueKg) || !Number.isFinite(maxKg) || maxKg <= 0 || valueKg <= 0) return 0;
@@ -140,6 +219,7 @@ export function barShare(valueKg: number, maxKg: number): number {
 
 export type ProgressPoint = {
   month: string;
+  savedAt: string | null;
   carbonKg: number;
   kind: "baseline" | "check-in";
 };
@@ -159,10 +239,20 @@ export function surveyProgress(
 ): SurveyProgress {
   const originalKg = footprintKg(baseline);
   const checkInsInOrder = [...(checkIns ?? [])]
-    .sort((left, right) => left.month.localeCompare(right.month))
-    .map((item) => ({ month: item.month, carbonKg: footprintKg(item.answers), kind: "check-in" as const }));
+    .sort(compareSnapshots)
+    .map((item) => ({
+      month: item.month,
+      savedAt: item.savedAt ?? null,
+      carbonKg: footprintKg(item.answers),
+      kind: "check-in" as const,
+    }));
   const points: ProgressPoint[] = [
-    { month: baselineMonth && /^\d{4}-\d{2}$/.test(baselineMonth) ? baselineMonth : "", carbonKg: originalKg, kind: "baseline" },
+    {
+      month: baselineMonth && /^\d{4}-\d{2}$/.test(baselineMonth) ? baselineMonth : "",
+      savedAt: null,
+      carbonKg: originalKg,
+      kind: "baseline",
+    },
     ...checkInsInOrder,
   ];
   const currentKg = checkInsInOrder.length > 0 ? checkInsInOrder[checkInsInOrder.length - 1].carbonKg : originalKg;

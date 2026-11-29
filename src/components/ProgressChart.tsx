@@ -40,7 +40,7 @@ export function ProgressChart({ points }: { points: ProgressPoint[] }) {
       data-no-swipe
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label={`Estimated annual tonnes of CO₂e. ${summary}`}
+      aria-label={`Estimated carbon footprint. ${summary}`}
     >
       {ticks.map((value) => (
         <g key={value}>
@@ -60,7 +60,7 @@ export function ProgressChart({ points }: { points: ProgressPoint[] }) {
       <path d={path} fill="none" stroke="#146b4e" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {points.map((point, index) => (
         <circle
-          key={`${point.kind}-${point.month}-${index}`}
+          key={`${point.kind}-${point.savedAt ?? point.month}-${index}`}
           cx={x(index)}
           cy={y(point.carbonKg / 1000)}
           r="4.5"
@@ -106,11 +106,28 @@ function labelIndexes(count: number): Set<number> {
 }
 
 function pointLabel(point: ProgressPoint, index: number, points: ProgressPoint[]): string {
+  if (point.savedAt) return datedLabel(point.savedAt, points);
   const dated = monthYear(point.month);
   if (point.kind !== "baseline") return dated;
   const sharesMonth = points.some((other, otherIndex) => otherIndex !== index && other.month && other.month === point.month);
   if (sharesMonth) return "Baseline";
   return dated;
+}
+
+function datedLabel(iso: string, points: ProgressPoint[]): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Update";
+  const day = iso.slice(0, 10);
+  const crowded = points.filter((point) => point.savedAt?.slice(0, 10) === day).length > 1;
+  const years = new Set(points.map((point) => (point.savedAt ?? `${point.month}-01`).slice(0, 4)).filter((year) => /^\d{4}$/.test(year)));
+  if (crowded) {
+    return date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: years.size > 1 ? "numeric" : undefined,
+  });
 }
 
 function monthYear(month: string): string {

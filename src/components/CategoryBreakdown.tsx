@@ -81,23 +81,31 @@ function ShareBreakdown({ title, footprint }: { title: string; footprint: Footpr
       <h3>{title}</h3>
       <div className="breakdown-list">
         {rows.map((row) => {
-          const parts = formatCarbon(row.value);
-          const share = total > 0 ? Math.round((row.value / total) * 100) : 0;
+          const value = Number.isFinite(row.value) ? row.value : 0;
+          const parts = formatCarbon(value);
+          const share = categorySharePercent(value, total);
+          const amount = `${parts.value} ${parts.unit} CO₂e`;
           return (
-            <article key={row.id} className={`breakdown-card breakdown-share breakdown-share-${row.id}`}>
-              <div className="breakdown-head is-static">
+            <article
+              key={row.id}
+              className={`breakdown-card breakdown-share breakdown-share-${row.id}`}
+              aria-label={`${row.label}, ${amount}, ${share}% of your footprint`}
+            >
+              <div className="breakdown-share-layout">
                 <CategoryGlyph id={row.id} size={36} />
-                <span className="breakdown-copy">
-                  <span className="breakdown-label">
-                    <span className="breakdown-title">{row.label}</span>
-                    <span className="breakdown-meta">
-                      {parts.value} {parts.unit} · {share}%
-                    </span>
+                <div className="breakdown-share-body">
+                  <div className="breakdown-share-top">
+                    <p className="breakdown-share-name">{row.label}</p>
+                    <p className="breakdown-share-amount">{amount}</p>
+                  </div>
+                  <p className="breakdown-share-line">
+                    <span className="breakdown-share-percent">{share}%</span>
+                    <span className="breakdown-share-note">of your footprint</span>
+                  </p>
+                  <span className={`bar bar-${row.id}`} aria-hidden="true">
+                    <span style={{ width: `${share}%` }} />
                   </span>
-                  <span className={`bar bar-${row.id}`}>
-                    <span style={{ width: `${Math.max(share, valueWidth(share))}%` }} />
-                  </span>
-                </span>
+                </div>
               </div>
             </article>
           );
@@ -107,8 +115,9 @@ function ShareBreakdown({ title, footprint }: { title: string; footprint: Footpr
   );
 }
 
-function valueWidth(share: number): number {
-  return share > 0 ? 8 : 0;
+function categorySharePercent(value: number, total: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((value / total) * 100)));
 }
 
 export function CategoryGlyph({ id, size = iconSize }: { id: Category; size?: number }) {

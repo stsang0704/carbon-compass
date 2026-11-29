@@ -4,14 +4,14 @@ import { sameAnswer, withOverrides } from "../data/habits";
 import { isRecId, type RecId } from "../data/recommendations";
 import { calculate } from "../model/calculate";
 import {
+  appendAssessment,
   footprintKg,
-  upsertCheckIn,
   type CheckInSnapshot,
   type ReflectionChoice,
 } from "../model/checkin";
 import type { MonthRecord } from "../model/progress";
 import { upsertMonth } from "../model/progress";
-import type { Answers, HabitId, HeatSource } from "../model/types";
+import type { Answers, Category, HabitId, HeatSource } from "../model/types";
 import { habitOrder } from "../model/types";
 
 export type Profile = {
@@ -71,7 +71,7 @@ export function clearProfile() {
 }
 
 export function recordCheckIn(profile: Profile, snapshot: CheckInSnapshot): Profile {
-  return { ...profile, checkIns: upsertCheckIn(profile.checkIns, snapshot) };
+  return { ...profile, checkIns: appendAssessment(profile.checkIns, snapshot) };
 }
 
 export function scenarioOf(profile: Profile): Answers {
@@ -293,24 +293,42 @@ function readCheckIns(value: unknown): CheckInSnapshot[] {
   if (!value || typeof value !== "object") return [];
   const raw = (value as { checkIns?: unknown }).checkIns;
   if (!Array.isArray(raw)) return [];
-  const byMonth = new Map<string, CheckInSnapshot>();
+  const legacy = new Map<string, CheckInSnapshot>();
+  const dated: CheckInSnapshot[] = [];
   for (const item of raw) {
     const snapshot = readSnapshot(item);
-    if (snapshot) byMonth.set(snapshot.month, snapshot);
+    if (!snapshot) continue;
+    if (snapshot.savedAt) dated.push(snapshot);
+    else legacy.set(snapshot.month, snapshot);
   }
-  return [...byMonth.values()].sort((left, right) => left.month.localeCompare(right.month));
+  return [...legacy.values(), ...dated].sort((left, right) => assessmentOrder(left).localeCompare(assessmentOrder(right)));
+}
+
+function assessmentOrder(snapshot: CheckInSnapshot): string {
+  if (snapshot.savedAt && !Number.isNaN(Date.parse(snapshot.savedAt))) return snapshot.savedAt;
+  return `${snapshot.month}-01T00:00:00.000Z`;
 }
 
 function readSnapshot(value: unknown): CheckInSnapshot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as {
     month?: unknown;
+    savedAt?: unknown;
     answers?: unknown;
     carbonKg?: unknown;
     selectedRecIds?: unknown;
     reflections?: unknown;
+    changedHabitIds?: unknown;
+    changedCategories?: unknown;
   };
-  if (typeof record.month !== "string" || !/^\d{4}-\d{2}$/.test(record.month)) return null;
+  const savedAt = typeof record.savedAt === "string" && !Number.isNaN(Date.parse(record.savedAt)) ? record.savedAt : undefined;
+  const month =
+    typeof record.month === "string" && /^\d{4}-\d{2}$/.test(record.month)
+      ? record.month
+      : savedAt
+        ? savedAt.slice(0, 7)
+        : "";
+  if (!/^\d{4}-\d{2}$/.test(month)) return null;
   if (!isAnswers(record.answers)) return null;
   const selectedRecIds = Array.isArray(record.selectedRecIds) ? record.selectedRecIds.filter(isRecId) : [];
   const reflections: Partial<Record<RecId, ReflectionChoice>> = {};
@@ -326,7 +344,27 @@ function readSnapshot(value: unknown): CheckInSnapshot | null {
     typeof record.carbonKg === "number" && Number.isFinite(record.carbonKg) && record.carbonKg >= 0
       ? record.carbonKg
       : footprintKg(record.answers);
-  return { month: record.month, answers: record.answers, carbonKg, selectedRecIds, reflections };
+  return {
+    month,
+    savedAt,
+    answers: record.answers,
+    carbonKg,
+    selectedRecIds,
+    reflections,
+    changedHabitIds: readHabitIds(record.changedHabitIds),
+    changedCategories: readCategories(record.changedCategories),
+  };
+}
+
+function readHabitIds(value: unknown): HabitId[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is HabitId => habitOrder.includes(id as HabitId));
+}
+
+function readCategories(value: unknown): Category[] {
+  if (!Array.isArray(value)) return [];
+  const allowed = new Set<Category>(["food", "travel", "home", "stuff"]);
+  return value.filter((id): id is Category => typeof id === "string" && allowed.has(id as Category));
 }
 
 function readBaselineMonth(value: unknown): string | null {

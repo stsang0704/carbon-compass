@@ -75,34 +75,47 @@ describe("profile check-in storage", () => {
     expect(loadProfile()?.baselineMonth).toBe("2026-09");
   });
 
-  it("replaces the current month and keeps the previous snapshot", () => {
+  it("keeps dated updates in one month, skips an unchanged save, and leaves earlier months intact", () => {
     const september = buildSnapshot({
       month: "2026-09",
       answers: starterAnswers,
       selectedRecIds: ["home-showers"],
       reflections: { "home-showers": "not-yet" },
     });
-    const october = buildSnapshot({
+    const first = buildSnapshot({
       month: "2026-10",
+      savedAt: "2026-10-02T12:00:00.000Z",
       answers: { ...starterAnswers, clothesPerSeason: 2 },
-      selectedRecIds: ["clothes-repair"],
-      reflections: { "clothes-repair": "trying" },
+      previous: starterAnswers,
+      selectedRecIds: [],
+      reflections: {},
     });
-    const edited = buildSnapshot({
+    const second = buildSnapshot({
       month: "2026-10",
+      savedAt: "2026-10-18T12:00:00.000Z",
       answers: { ...starterAnswers, clothesPerSeason: 1 },
-      selectedRecIds: ["clothes-repair"],
-      reflections: { "clothes-repair": "habit" },
+      previous: first.answers,
+      selectedRecIds: [],
+      reflections: {},
+    });
+    const duplicate = buildSnapshot({
+      month: "2026-10",
+      savedAt: "2026-10-19T12:00:00.000Z",
+      answers: second.answers,
+      selectedRecIds: [],
+      reflections: {},
     });
 
-    saveProfile(recordCheckIn(recordCheckIn(recordCheckIn(profile(), september), october), edited));
+    saveProfile(recordCheckIn(recordCheckIn(recordCheckIn(recordCheckIn(profile(), september), first), second), duplicate));
     const loaded = loadProfile();
 
-    expect(loaded?.checkIns).toHaveLength(2);
+    expect(loaded?.checkIns).toHaveLength(3);
     expect(loaded?.checkIns[0].month).toBe("2026-09");
+    expect(loaded?.checkIns[0].answers).toEqual(starterAnswers);
     expect(loaded?.checkIns[0].reflections["home-showers"]).toBe("not-yet");
-    expect(loaded?.checkIns[1].answers.clothesPerSeason).toBe(1);
-    expect(loaded?.checkIns[1].reflections["clothes-repair"]).toBe("habit");
+    expect(loaded?.checkIns[1].savedAt).toBe(first.savedAt);
+    expect(loaded?.checkIns[1].answers.clothesPerSeason).toBe(2);
+    expect(loaded?.checkIns[2].answers.clothesPerSeason).toBe(1);
     expect(loaded?.baseline).toEqual(starterAnswers);
   });
 });

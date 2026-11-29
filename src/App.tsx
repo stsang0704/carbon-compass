@@ -11,6 +11,7 @@ import { CheckIn } from "./screens/CheckIn";
 import { Compass } from "./screens/Compass";
 import { Explore, type ExploreFocus } from "./screens/Explore";
 import { Methodology } from "./screens/Methodology";
+import { MonthRecap } from "./screens/MonthRecap";
 import { Together } from "./screens/Together";
 import { Welcome } from "./screens/Welcome";
 import { fetchAccount, saveFootprint } from "./state/accountData";
@@ -47,6 +48,7 @@ export function App() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [methodFocus, setMethodFocus] = useState<string | null>(null);
   const [methodOpen, setMethodOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
   const seenUser = useRef<string | null | undefined>(undefined);
   const [entry, setEntry] = useState<"login" | "signup" | null>(null);
   const [entryUser, setEntryUser] = useState<string | null>(userId ?? null);
@@ -228,7 +230,7 @@ export function App() {
         />
       ) : null}
       {screen.name === "app" && profile && scenario ? (
-        <div className="app-frame" hidden={methodOpen}>
+        <div className="app-frame" hidden={methodOpen || recapOpen}>
         <AppShell
           destination={destination}
           panes={panes}
@@ -277,6 +279,7 @@ export function App() {
                 baselineMonth={profile.baselineMonth}
                 onEdit={() => setScreen({ name: "baseline", editing: true })}
                 onCheckIn={() => setScreen({ name: "check-in" })}
+                onOpenRecap={() => setRecapOpen(true)}
                 sourcesOpen={sourcesOpen}
                 onSourcesOpenChange={setSourcesOpen}
               />,
@@ -292,11 +295,23 @@ export function App() {
           onClose={() => setMethodOpen(false)}
         />
       ) : null}
+      {recapOpen && profile ? (
+        <MonthRecap
+          baseline={profile.baseline}
+          baselineMonth={profile.baselineMonth}
+          checkIns={profile.checkIns}
+          userId={userId}
+          onClose={() => setRecapOpen(false)}
+          onExplore={() => {
+            setRecapOpen(false);
+            openExplore("browse");
+          }}
+        />
+      ) : null}
       {screen.name === "check-in" && profile ? (
         <CheckIn
           baseline={profile.baseline}
           checkIns={profile.checkIns}
-          selected={selected}
           onSave={saveCheckIn}
           onBack={() => openView("impact", 0)}
           onDone={() => openView("impact", 0)}

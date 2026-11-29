@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { starterAnswers } from "../data/habits";
 import { calculate } from "./calculate";
 import {
+  annualChangeSentence,
   answersForCheckIn,
+  appendAssessment,
   barShare,
   buildSnapshot,
   compareDirection,
@@ -102,7 +104,7 @@ describe("monthly check-in snapshots", () => {
   it("shows the original survey before any check-in is saved", () => {
     const progress = surveyProgress(starterAnswers, [], "2026-10");
     expect(progress.points).toEqual([
-      { month: "2026-10", carbonKg: progress.originalKg, kind: "baseline" },
+      { month: "2026-10", savedAt: null, carbonKg: progress.originalKg, kind: "baseline" },
     ]);
     expect(progress.currentKg).toBe(progress.originalKg);
     expect(describePercent(progress.percent).label).toBe("No change");
@@ -150,5 +152,41 @@ describe("monthly check-in snapshots", () => {
     expect(editing.ordersPerMonth).toBe(3);
     fresh.dietShare.plant = 0;
     expect(september.answers.dietShare.plant).not.toBe(0);
+  });
+
+  it("keeps several updates in one month and skips an unchanged save", () => {
+    const first = buildSnapshot({
+      month: "2026-11",
+      savedAt: "2026-11-02T15:00:00.000Z",
+      answers: { ...starterAnswers, milesPerWeek: 80 },
+      previous: starterAnswers,
+      selectedRecIds: [],
+      reflections: {},
+    });
+    const second = buildSnapshot({
+      month: "2026-11",
+      savedAt: "2026-11-20T15:00:00.000Z",
+      answers: { ...starterAnswers, milesPerWeek: 40 },
+      previous: first.answers,
+      selectedRecIds: [],
+      reflections: {},
+    });
+    const duplicate = buildSnapshot({
+      month: "2026-11",
+      savedAt: "2026-11-21T15:00:00.000Z",
+      answers: second.answers,
+      previous: second.answers,
+      selectedRecIds: [],
+      reflections: {},
+    });
+    const saved = appendAssessment(appendAssessment([first], second), duplicate);
+    expect(saved).toHaveLength(2);
+    expect(saved.map((item) => item.savedAt)).toEqual([first.savedAt, second.savedAt]);
+    expect(second.changedHabitIds).toEqual(["milesPerWeek"]);
+    expect(second.changedCategories).toEqual(["travel"]);
+    expect(duplicate.changedHabitIds).toEqual([]);
+    expect(annualChangeSentence(footprintKg(first.answers), footprintKg(second.answers))).toMatch(/lower/);
+    expect(annualChangeSentence(footprintKg(first.answers), footprintKg(second.answers))).not.toMatch(/saved/i);
+    expect(annualChangeSentence(footprintKg(second.answers), footprintKg(first.answers))).toMatch(/higher/);
   });
 });
