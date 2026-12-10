@@ -12,6 +12,20 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Carbon Compass</title>
+    <script>
+      (function () {
+        var choice = "light";
+        try {
+          var stored = localStorage.getItem("carbon-compass-appearance");
+          if (stored === "light" || stored === "dim" || stored === "system") choice = stored;
+        } catch (error) {}
+        var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = choice === "system" ? (dark ? "dim" : "light") : choice;
+        document.documentElement.dataset.appearance = choice;
+        document.documentElement.dataset.theme = theme;
+        if (theme === "dim") document.documentElement.style.colorScheme = "dark";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

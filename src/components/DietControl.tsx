@@ -99,7 +99,7 @@ function DietDonut({ share }: { share: DietShare }) {
         cy={center}
         r={radius}
         fill="none"
-        stroke="#ffffff"
+        stroke="var(--card)"
         strokeWidth={stroke}
       />
       {slices

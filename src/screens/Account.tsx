@@ -1,18 +1,19 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { LogOut, Mail, UserRound } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ChevronRight, LogOut, Mail } from "lucide-react";
+import { AvatarPortrait } from "../components/AvatarPortrait";
+import { DisplayPreferences } from "../components/DisplayPreferences";
 import { PhoneShell } from "../components/PhoneShell";
-import { ProfileMark } from "../components/ProfileMark";
+import { defaultAvatar, type AvatarConfig } from "../model/avatar";
+import { AvatarEditor } from "./AvatarEditor";
 import { supabase } from "../lib/supabase";
 import { fetchAccount, saveDisplayName, saveFootprint } from "../state/accountData";
-import { profilePhotoError, removeProfilePhoto, saveProfilePhoto, type ProfilePhoto } from "../state/profilePhoto";
-import { clearProfile, type Profile } from "../state/profile";
+import { clearProfile, saveProfile, type Profile } from "../state/profile";
 
 export function Account({
   userId,
   email,
   profile,
-  avatar,
-  onAvatarChange,
+  onProfileChange,
   onBack,
   onLoggedOut,
   onMethod,
@@ -20,8 +21,7 @@ export function Account({
   userId: string;
   email: string;
   profile: Profile | null;
-  avatar: ProfilePhoto;
-  onAvatarChange: (photo: ProfilePhoto) => void;
+  onProfileChange: (profile: Profile) => void;
   onBack: () => void;
   onLoggedOut: () => void;
   onMethod: () => void;
@@ -30,15 +30,11 @@ export function Account({
   const [savedName, setSavedName] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [photoError, setPhotoError] = useState("");
-  const [photoNotice, setPhotoNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [photoBusy, setPhotoBusy] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [pending, setPending] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const previewUrl = useRef<string | null>(null);
-  const photoInputId = useId();
+  const [avatarStep, setAvatarStep] = useState<"closed" | "edit">("closed");
+  const [avatarSeed, setAvatarSeed] = useState<AvatarConfig>(defaultAvatar());
+  const avatar = profile?.avatar ?? defaultAvatar();
 
   useEffect(() => {
     let cancel = false;
@@ -57,65 +53,15 @@ export function Account({
     };
   }, [userId]);
 
-  useEffect(() => {
-    return () => {
-      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    };
-  }, []);
-
-  function replacePreview(next: string | null) {
-    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    previewUrl.current = next;
-    setPreview(next);
-  }
-
-  function choosePhoto(file: File | null) {
-    if (!file) return;
-    const problem = profilePhotoError(file);
-    if (problem) {
-      setPhotoError(problem);
-      setPhotoNotice("");
-      return;
-    }
-    replacePreview(URL.createObjectURL(file));
-    setPending(file);
-    setPhotoError("");
-    setPhotoNotice("");
-  }
-
-  function cancelPreview() {
-    replacePreview(null);
-    setPending(null);
-  }
-
-  async function onSavePhoto() {
-    if (!pending) return;
-    setPhotoBusy(true);
-    setPhotoError("");
-    setPhotoNotice("");
-    const result = await saveProfilePhoto(userId, pending, avatar.path);
-    setPhotoBusy(false);
-    if (result.error) {
-      setPhotoError(result.error);
-      return;
-    }
-    onAvatarChange(result.photo);
-    cancelPreview();
-    setPhotoNotice("Profile photo saved.");
-  }
-
-  async function onRemovePhoto() {
-    setPhotoBusy(true);
-    setPhotoError("");
-    setPhotoNotice("");
-    const removeError = await removeProfilePhoto(userId, avatar.path);
-    setPhotoBusy(false);
-    if (removeError) {
-      setPhotoError(removeError);
-      return;
-    }
-    onAvatarChange({ path: null, url: null });
-    setPhotoNotice("Profile photo removed.");
+  async function onSaveAvatar(next: AvatarConfig) {
+    if (!profile) return "Your footprint is still loading, so the avatar was not saved.";
+    const updated = { ...profile, avatar: next };
+    const saveError = await saveFootprint(userId, updated);
+    if (saveError) return saveError;
+    saveProfile(updated);
+    onProfileChange(updated);
+    setNotice("Avatar saved.");
+    return null;
   }
 
   async function onSave(event: FormEvent) {
@@ -163,8 +109,25 @@ export function Account({
 
   const shownName = savedName || "Your profile";
 
+  function openAvatar() {
+    setAvatarSeed(avatar);
+    setAvatarStep("edit");
+  }
+
+  if (avatarStep === "edit") {
+    return (
+      <AvatarEditor
+        key={avatarSeed.character}
+        initial={avatarSeed}
+        onBack={() => setAvatarStep("closed")}
+        onSave={onSaveAvatar}
+      />
+    );
+  }
+
   return (
     <PhoneShell
+      className="account-screen"
       onBack={onBack}
       backLabel="Back"
       hero={
@@ -175,48 +138,16 @@ export function Account({
         </>
       }
     >
-      <section className="profile-photo" aria-label="Profile photo">
-        <span className="profile-photo-frame">
-          <ProfileMark
-            url={preview ?? avatar.url}
-            className="profile-photo-image"
-            alt={preview ? "Profile photo preview" : "Your profile photo"}
-            fallback={<UserRound size={32} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />}
-          />
+      <button className="avatar-launch" type="button" onClick={openAvatar} disabled={loggingOut || !profile}>
+        <span className="avatar-launch-mark">
+          <AvatarPortrait avatar={avatar} />
         </span>
-        <input
-          id={photoInputId}
-          className="profile-photo-input"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          disabled={photoBusy || loggingOut}
-          onChange={(event) => {
-            choosePhoto(event.target.files?.[0] ?? null);
-            event.target.value = "";
-          }}
-        />
-        <label className="btn-secondary profile-photo-choose" htmlFor={photoInputId}>
-          Change profile photo
-        </label>
-        {pending ? (
-          <>
-            <button className="btn-primary" type="button" onClick={onSavePhoto} disabled={photoBusy || loggingOut}>
-              {photoBusy ? "Saving…" : "Save photo"}
-            </button>
-            <button className="btn-secondary" type="button" onClick={cancelPreview} disabled={photoBusy || loggingOut}>
-              Cancel
-            </button>
-          </>
-        ) : null}
-        {avatar.path && !pending ? (
-          <button className="btn-secondary" type="button" onClick={onRemovePhoto} disabled={photoBusy || loggingOut}>
-            {photoBusy ? "Removing…" : "Remove photo"}
-          </button>
-        ) : null}
-        {photoNotice ? <p className="auth-note">{photoNotice}</p> : null}
-        {photoError ? <p className="auth-error">{photoError}</p> : null}
-        <p className="quiet">JPEG, PNG, or WebP, up to 5 MB.</p>
-      </section>
+        <span className="avatar-launch-copy">
+          <span className="plant-title">Choose avatar</span>
+          <span className="quiet">Your look on posts and comments</span>
+        </span>
+        <ChevronRight size={20} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+      </button>
       <section className="account-card">
         <div>
           <p className="plant-title">{shownName}</p>
@@ -245,10 +176,11 @@ export function Account({
           {busy ? "Saving…" : "Save name"}
         </button>
       </form>
+      <DisplayPreferences />
       <button className="btn-secondary" type="button" onClick={onMethod}>
         Where the numbers come from
       </button>
-      <button className="btn-primary account-logout" type="button" onClick={onLogOut} disabled={loggingOut || busy || photoBusy}>
+      <button className="btn-primary account-logout" type="button" onClick={onLogOut} disabled={loggingOut || busy}>
         <LogOut size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
         {loggingOut ? "Logging out…" : "Log out"}
       </button>

@@ -1,6 +1,6 @@
 # Carbon Compass — project handoff
 
-Last reviewed against the working tree on 28 November 2026. `origin/main` is still commit `1d20ac9` (“Update Carbon Compass welcome page and UI”) on `https://github.com/stsang0704/carbon-compass`. The habit-tracking graph, Update My Habits, and Your Month in Review are implemented in this working tree and are **not yet committed**. If this file and the code disagree, trust the code and update this file.
+Last reviewed against the working tree on 9 December 2026. `origin/main` and local `main` are both commit `972d7af` (“Update habit tracking, recap and Explore calculations”) on `https://github.com/stsang0704/carbon-compass`. That commit includes habit tracking, Update My Habits, and Your Month in Review. Still uncommitted on top of it: the My Impact graph wording (“estimated carbon footprint”), Display preferences (Light, Warm Dim, System default), the approved illustrated-avatar editor, and this file. If this file and the code disagree, trust the code and update this file.
 
 This document describes what is actually implemented. Planned work, leftover files, and unconfirmed Supabase setup are labeled as such.
 
@@ -33,17 +33,18 @@ Do not commit, push, or deploy unless the user asks. Do not change `calculate()`
 
 Status words used below: **implemented** means it is in the running app; **partial** means the client exists but live Supabase setup or a product limit remains; **not built** means it is absent.
 
-### Welcome, accounts, and the first assessment — implemented, with partial photo and story storage
+### Welcome, accounts, and the first assessment — implemented, with partial story storage
 
 - `Welcome.tsx` is the logged-out screen. Headline **Grow Your Impact.** Subtitle **Small changes. Collective impact.** The landscape is an inline SVG: hills, sun, a small house, bushes, and a bicycle. There are no corner leaves, people, food, bottles, or clothing drawings.
 - The logo is `BrandLockup` / `LogoLeaf` in `src/components/Illustrations.tsx`. Two solid overlapping leaves. Do not redesign it. `public/favicon.svg` is a separate compass mark.
-- `AuthGate.tsx` is login, sign-up, forgot password, and check-email. Sign up asks for display name, email, and a password of at least 6 characters. A recovery link opens `ResetPassword`.
+- `AuthGate.tsx` is login, sign-up, forgot password, and check-email. Sign up asks for display name, email, and a password of at least 6 characters. A recovery link opens `ResetPassword`. **Create account** currently shows the raw browser error **Failed to fetch**. See Known issues. Do not treat that string as a validation message.
 - Auth uses `@supabase/supabase-js` (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`). The shell is not mounted until a session exists.
-- `Account.tsx` opens from the round button at the top right. It shows a circular profile photo, or a Lucide `UserRound`, then **Change profile photo**, name and email, display-name edit, **Where the numbers come from**, and **Log out**.
-- Profile photos (**partial**): the client uploads one JPEG, PNG, or WebP under 5 MB to a private `profile-photos` bucket at `{userId}/avatar.jpg|png|webp` and writes `profiles.avatar_path`. It does not rewrite `display_name` or `footprint`. The photo is the header icon and appears on that person’s own Together posts and comments. Other people cannot read it, because profile rows are owner-only. This needs `supabase/profile_photos.sql`, which the coding agent has not executed. Until it is applied, save and remove show a setup hint.
+- `Account.tsx` opens from the round button at the top right. It shows a **Customize avatar** row with the current portrait, name and email, display-name edit, **Preferences / Display**, **Where the numbers come from**, and **Log out**.
+- **Display** (**implemented in the working tree, not committed**): under **Preferences** on Settings. Choices are **Light**, **Warm Dim**, and **System default**. Light and Warm Dim each show a small fixed preview of that theme. System default has no preview; its hint is “Follows this device's light or dark appearance.” Choosing one applies immediately. There is no Save button for appearance. The choice is `localStorage` key `carbon-compass-appearance` (`light`, `dim`, or `system`). It is separate from `carbon-compass-profile`, so logout does not clear it. A missing or unknown value stays Light. System default follows `prefers-color-scheme`: dark resolves to Warm Dim, light resolves to Light. `index.html` sets `data-appearance` and `data-theme` before paint. `src/state/appearance.ts` applies the same choice again and listens for system changes. The resolved theme is `data-theme="light"` or `data-theme="dim"` on the document element. Warm Dim keeps the mint and forest identity on warm dark surfaces: page `#1c1814`, cards `#2c2721`, text `#f6f1e7`, secondary text `#d8cec1`, header and primary buttons `#146b4e`. Body text in Warm Dim is intended to meet WCAG AA. The Light theme colors stay as they are, including white header text on `#71c39e`. In Warm Dim, `meta[name=theme-color]` is `#146b4e`. In Light it returns to the manifest color `#53AB8B`. The manifest itself is unchanged.
+- Illustrated avatar selection (**implemented in the working tree, not committed**): Settings offers **Choose avatar**. The screen is a three-column grid of the supplied portraits and a **Save avatar** button. The images are used as provided, including their original backgrounds. There is no clothing, background, hair, skin, eye, facial-hair, or starting-style control, and no profile-photo upload. The same image is shown in Light and Warm Dim. It is stored as `footprint.avatar` with a `character` id. Older hair-based avatar objects map onto a character. No new SQL.
 - Log out calls `supabase.auth.signOut({ scope: "local" })`. It does not delete the auth user. If the footprint save fails, the person stays signed in. After success, `clearProfile()` removes `carbon-compass-profile`.
 - Switching user ids clears the device cache before the next account loads.
-- Env names only: `VITE_SUPABASE_URL` (project origin, no `/rest/v1/`) and `VITE_SUPABASE_ANON_KEY`. `.env.example` lists them. No extra env var is required for photos or stories.
+- Env names only: `VITE_SUPABASE_URL` (project origin, no `/rest/v1/`) and `VITE_SUPABASE_ANON_KEY`. `.env.example` lists them. No extra env var is required for avatars or stories.
 
 `Baseline.tsx` is the 8-question survey. `editing: false` is onboarding. Done **replaces** the whole profile, including later habit updates, and opens My Impact. `editing: true` is **Edit My Footprint**. Back returns to My Impact. Done replaces `baseline`, recomputes overrides from the still-selected actions, and **keeps** habit snapshots, `history`, and `selectedRecIds`. There is no Start over control.
 
@@ -86,11 +87,11 @@ On Explore, `RecommendationCard` hides the difficulty pill and the category labe
 3. A vertical feed. No carousel and no pagination dots. It scrolls inside `.view-pane`.
 4. **Share a change** when a session exists. Title required, max 80 characters. Caption max 280. Category required. One optional photo. Publishing does not require a photo.
 
-Story cards have likes, comments, and **Try it too**. Hearts on counted sample cards are local React state and do not persist. **Try it too** calls `toggleRec` and does not move the footprint graph. Real stories use the author’s profile photo when the signed-in person wrote the card; otherwise a letter. A story photo sits below the title, `object-fit: contain`, max-height 360px. No photo keeps `SceneArt`.
+Story cards have likes, comments, and **Try it too**. Hearts on counted sample cards are local React state and do not persist. **Try it too** calls `toggleRec` and does not move the footprint graph. Real stories use the signed-in author’s illustrated avatar when that person wrote the card; otherwise a letter. Sample cards keep their own portraits. A story photo sits below the title, `object-fit: contain`, max-height 360px. No photo keeps `SceneArt`.
 
 The six local Community samples are files in `public/sample-stories/`, not Supabase rows. Do not insert those ids. Demo comments live in `samplePosts` and are labeled Demo. Member comments on those ids fail the `story_comments` foreign key on purpose.
 
-Comments use `StoryCommentsSheet` and `src/state/storyComments.ts`. Real photo sharing needs `supabase/story_photos.sql`: table `community_stories`, private bucket `story-photos` (5 MB, jpeg/png/webp), and narrow insert/delete policies on `sample_stories`. Signed URLs last one hour. **Do not re-run `supabase/story_comments.sql` after `story_photos.sql`.** The older script treats the new write policies as unsafe and rolls its own transaction back.
+Comments use `StoryCommentsSheet` and `src/state/storyComments.ts`. Real photo sharing needs `supabase/story_photos.sql`: table `community_stories`, private bucket `story-photos` (5 MB, jpeg/png/webp), and narrow insert/delete policies on `sample_stories`. Story signed URLs last one hour. **Do not re-run `supabase/story_comments.sql` after `story_photos.sql`.** The older script treats the new write policies as unsafe and rolls its own transaction back.
 
 `sampleCircle` in `src/data/together.ts` is not mounted. Category tiles were removed from Together. Explore still has categories.
 
@@ -128,7 +129,7 @@ The previous-month comparison card was removed. Selected Explore actions do not 
 - One section can be edited alone. **Review all habits** opens every section.
 - Fields start from the latest saved answers. Unopened categories stay as they were.
 - **Save Changes** recalculates with `calculate()` and appends a snapshot only when an answer changed.
-- The result says the estimated annual footprint is now lower or higher. It does not say the person saved that carbon.
+- The result says the estimated annual footprint is now lower or higher. Example: “Your estimated annual footprint is now 0.8 tonnes CO₂e lower.” It does not say the person saved that carbon. The My Impact graph no longer uses the word “annual”; this save sentence still does.
 - An unchanged save adds no snapshot and says so.
 - Back returns to My Impact without saving.
 - A selected Explore action is not copied in as a lifestyle change. New snapshots store empty `selectedRecIds` and empty `reflections`.
@@ -139,12 +140,12 @@ Optional. It never opens by itself. **View recap** on My Impact opens `MonthReca
 
 ### Profiles, settings, logout — implemented; photos partial
 
-Covered above. Display name and the footprint JSON sync through `src/state/accountData.ts`. The photo client is `src/state/profilePhoto.ts`. Logout does not delete the auth user.
+Covered above. Display name and the footprint JSON, including `avatar`, sync through `src/state/accountData.ts`. `src/state/profilePhoto.ts` remains in the repo and is no longer used by the interface. Logout does not delete the auth user.
 
 ### Published site and PWA — partial
 
 - PWA registration is implemented in `main.tsx` through `vite-plugin-pwa` (`registerType: "autoUpdate"`). The manifest name is Carbon Compass, short name Compass, `display: "standalone"`, `start_url: "/"`. Theme and background colors in the manifest are `#53AB8B`, which is **not** the in-app header `#71c39e`.
-- There is no `vercel.json`, no GitHub Actions workflow, and no README deployment URL in this workspace. The git remote is `https://github.com/stsang0704/carbon-compass`. `origin/main` does not yet contain the habit-tracking or recap commits. Do not assume a live URL is serving this working tree.
+- There is no `vercel.json`, no GitHub Actions workflow, and no README deployment URL in this workspace. The git remote is `https://github.com/stsang0704/carbon-compass`. `origin/main` contains habit tracking and the recap (`972d7af`). It does not contain the uncommitted graph-wording or Display changes. Do not assume a live URL is serving this working tree.
 
 ### Not built
 
@@ -153,7 +154,7 @@ Covered above. Display name and the footprint JSON sync through `src/state/accou
 - Contrails, utility-bill heating, or a nutrition diary.
 - Adoption tracking that turns a selected Explore action into a completed reduction.
 - Confirmation, from this workspace, that the live Supabase project has `profiles`, `story_comments`, `community_stories`, `story-photos`, or `profile-photos`.
-- A way for other signed-in people to see someone else’s profile photo.
+- A way for other signed-in people to see someone else’s avatar. The illustrated avatar is shown for the signed-in person only, because profile rows stay owner-only.
 - Real friend relationships. Community is shared stories plus samples, not a friend graph.
 - A separate assessments table. History lives inside `profiles.footprint`.
 - Cumulative or calendar-month emissions. The product does not record them, and the graph must not invent them.
@@ -225,7 +226,7 @@ The requested look is warmer, friendlier, and softer. Do not revert to the 23 Oc
 --energy: #c4924a;       /* metric color */
 ```
 
-Header fill is the literal `#71c39e` on `.hero`, not a token. It applies to every `PhoneShell` hero: auth, settings, survey, Update My Habits, My Impact, Explore, Together, and methodology. The welcome screen does **not** use `PhoneShell`. It is ivory, with forest text.
+These tokens are the **Light** theme, which is the default. Header fill in Light is the literal `#71c39e` on `.hero`, not a token. It applies to every `PhoneShell` hero: auth, settings, survey, Update My Habits, My Impact, Explore, Together, and methodology. The welcome screen does **not** use `PhoneShell`. In Light it is ivory, with forest text. Warm Dim overrides these surfaces only when `data-theme="dim"`. Do not delete the Light values.
 
 - Header radius `0 0 36px 36px`. No decorative circles (`.hero::before` and `.hero::after` set `content: none`).
 - Titles on those headers are white. The user kept that even though white on `#71c39e` is below the usual contrast guideline. Do not darken it unless they ask.
@@ -421,7 +422,7 @@ npm run preview  # vite preview
 npm run icons    # scripts/make-icons.mjs
 ```
 
-Run the dev server outside the sandbox so Vite can watch OneDrive writes. The PWA service-worker step in `npm run build` can fail inside a sandbox. That failure is environmental, not a type error.
+Run the dev server outside the sandbox so Vite can watch OneDrive writes. The PWA service-worker step in `npm run build` can fail inside a sandbox. That failure is environmental, not a type error. If `npm run dev` fails with `spawn ENOEXEC` from esbuild, `node_modules/@esbuild/darwin-arm64/bin/esbuild` is empty or unusable. Reinstall the `esbuild` package. Do not change application code for that.
 
 There is no React Router. Screen state is in `src/App.tsx`. After a session exists, screen names are `welcome` (transient around logout), `baseline` (`editing` boolean), `app`, `check-in`, and `account`. Logged out, `Welcome` or `AuthGate` replaces those screens. A recovery session shows `ResetPassword` first. A person with no footprint goes straight to `baseline` with `editing: false`.
 
@@ -429,7 +430,8 @@ State:
 
 - Footprint profile: `localStorage` `carbon-compass-profile`, mirrored to `profiles.footprint` while signed in (`src/state/profile.ts`, `src/state/accountData.ts`).
 - Auth session: Supabase, separate from the footprint (`src/state/auth.tsx`).
-- Profile photo: `src/state/profilePhoto.ts`. A missing `avatar_path` column must not block footprint loading.
+- Avatar: optional `avatar` object inside the footprint JSON (`src/model/avatar.ts`) with a `character` id. A missing value is not stored as a default. Rendering falls back to the side-part portrait. Older hair-based objects map onto a character. It does not depend on `avatar_path`. No new SQL is required.
+- Appearance: `localStorage` `carbon-compass-appearance`, applied in `src/state/appearance.ts` and an inline script in `index.html`. Not part of the footprint profile.
 - Selected recommendations: `selectedRecIds` and `overrides` on the profile. Hypothetical only.
 - Community: `src/state/communityStories.ts`, `src/state/storyComments.ts`.
 
@@ -438,13 +440,14 @@ State:
 ```
 src/
   App.tsx                 Screen state, shell, profile sync, recap overlay, methodology overlay
-  main.tsx                React mount, AuthProvider, fonts, PWA service worker
+  main.tsx                React mount, AuthProvider, appearance, fonts, PWA service worker
   styles.css              All visual styling
   lib/supabase.ts         Browser client from the two public env vars. Null when they are missing.
   screens/
     Welcome.tsx           Logged-out welcome
     AuthGate.tsx          Log in, sign up, forgot password, new password
     Account.tsx           Settings
+    AvatarEditor.tsx      Avatar customization screen
     Baseline.tsx          8-question survey and Edit My Footprint
     Compass.tsx           My Impact
     Explore.tsx           Browse Changes and Your Changes
@@ -466,7 +469,9 @@ src/
     HabitControl.tsx
     DietControl.tsx
     Illustrations.tsx     Logo and Together scenes. Do not restyle the logo.
-    ProfileMark.tsx
+    AvatarPortrait.tsx    Supplied avatar image
+    ProfileMark.tsx       Legacy photo mark. Not used by the current screens.
+    DisplayPreferences.tsx  Settings Display radios and theme previews
     ShareStorySheet.tsx
     StoryCommentsSheet.tsx
     SourceSheet.tsx
@@ -492,18 +497,20 @@ src/
     potentialBar.ts
     insight.ts
     types.ts
+    avatar.ts             Avatar options, default, and parser
   state/
     profile.ts
     auth.tsx
     accountData.ts
-    profilePhoto.ts
+    profilePhoto.ts       Legacy upload client. Not called by the interface.
+    appearance.ts         Light, Warm Dim, and System default
     communityStories.ts
     storyComments.ts
 ```
 
 Also: `index.html`, `vite.config.ts`, `scripts/make-icons.mjs`, `public/favicon.svg`, `public/sample-stories/*.jpg`, `supabase/profiles.sql`, `supabase/story_comments.sql`, `supabase/story_comments.test.sql`, `supabase/story_photos.sql`, `supabase/profile_photos.sql`, `.env.example`. `.env.local` is local only.
 
-Tests: `calculate.test.ts`, `recommendations.test.ts`, `checkin.test.ts`, `profile.test.ts`, `recap.test.ts`, `potentialBar.test.ts`, `insight.test.ts`. There are no CSS tests.
+Tests: `calculate.test.ts`, `recommendations.test.ts`, `checkin.test.ts`, `profile.test.ts`, `avatar.test.ts`, `recap.test.ts`, `potentialBar.test.ts`, `insight.test.ts`, `appearance.test.ts`. There are no CSS tests.
 
 ### Supabase, in the order the SQL files are meant to be applied
 
@@ -516,7 +523,7 @@ The coding agent has not executed these. Do not claim the live project has them 
 
 `story_comments.test.sql` rolls back. It is a behavior check, not a migration to apply blindly.
 
-Assessment history is not a table. It is the `checkIns` array inside `footprint` jsonb. Multiple dated snapshots in one month are supported by that JSON. They are not supported as separate SQL rows, because no such table exists.
+Assessment history is not a table. It is the `checkIns` array inside `footprint` jsonb. The illustrated avatar is also inside that JSON, under `avatar`. Multiple dated snapshots in one month are supported by that JSON. They are not supported as separate SQL rows, because no such table exists.
 
 ### Legacy code
 
@@ -539,32 +546,35 @@ The in-IDE browser can return a stale frame while the accessibility tree is curr
 - Explore browser, stacked pills, Your Changes, and potential-savings math against the original survey.
 - My Impact: latest-year U.S. comparison, Your Footprint Over Time, percent versus the first assessment, By category, sources, Edit My Footprint.
 - Update My Habits: one category or all categories, prepopulated answers, save only when something changed, dated snapshots, earlier snapshots kept.
-- Optional three-chapter recap driven by saved data.
+- Optional three-chapter recap driven by saved data. This is in `972d7af`.
+- My Impact graph wording that says “estimated carbon footprint” instead of “annual.” Uncommitted.
+- Display preferences: Light, Warm Dim, and System default, with previews, immediate apply, and device persistence. Uncommitted.
 - Together feed, sample collective card, comments client, optional story-photo client, profile-photo client.
 - Methodology page, including driving equivalencies at 0.393 kg CO₂e per mile.
 
 ### Partially implemented
 
-- **Supabase beyond the client.** SQL files are in the repo and have not been executed by the coding agent. Comments, real story photos, and profile photos show a setup hint until a person applies the matching file.
+- **Supabase beyond the client.** SQL files are in the repo and have not been executed by the coding agent. Comments and real story photos show a setup hint until a person applies the matching file. The illustrated avatar does not need a new column; it is stored inside `profiles.footprint`.
 - **`history`.** Still written from the recommendation scenario. Unused by the graph.
 - **Water and energy.** Calculated and available in sources. Not the footprint hero.
 - **Older reflections.** Still stored on old snapshots and can appear in the recap. New habit updates do not ask for them.
 - **Together.** Samples always render. Real posts depend on `story_photos.sql`. Sample hearts do not persist.
-- **Profile photos.** Owner-only, even after the SQL exists.
+- **Illustrated avatars.** Choosing one supplied portrait is in the working tree and is not committed. Other members still cannot see someone else’s avatar. Old profile-photo files are not deleted. No new SQL.
 - **Explore potential versus the latest lifestyle.** Cards still use the original survey as the “before.”
 - **Unrouted screens.** `Plan.tsx`, `Mix.tsx`, `Experiment.tsx`, and `FootprintBars.tsx` can drift from the live pages.
-- **Deployment.** Git remote exists. This working tree is ahead of `origin/main` in uncommitted work. No Vercel config is in the repo.
+- **Deployment.** Git remote exists. Habit tracking and the recap are on `origin/main`. Graph wording and Display preferences are uncommitted. No Vercel config is in the repo.
 - **PWA theme color** does not match the in-app header.
 
 ### Planned
 
 Agreed, and not done:
 
+- Fix the account-creation **Failed to fetch** error when the user asks. Do not deploy while that bug is open unless they ask.
 - Confirm which SQL files are already applied on the live Supabase project, then test photo upload, logout, login, and a real Together post with a signed-in account.
 - Decide whether Explore’s potential savings should be measured from the latest lifestyle answers instead of the original survey.
-- User testing of Update My Habits and the recap on a phone.
-- Commit and deploy the habit-tracking work when the user asks.
-- A public profile photo, if the product ever wants other members to see it.
+- User testing of Update My Habits, the recap, and Warm Dim on a phone.
+- Commit and deploy the uncommitted graph-wording and Display work when the user asks. Habit tracking is already in `972d7af`.
+- A public avatar, if the product ever wants other members to see it.
 - Friend relationships, if the product ever wants a real friends list. It does not have one now.
 
 ### Superseded
@@ -583,7 +593,8 @@ The swipe implementation remains in `AppShell.tsx` for a destination that later 
 
 ### Known issues
 
-- Live database setup is unconfirmed from this workspace.
+- **Account creation returns “Failed to fetch.”** Reported on the Create account screen on 9 December 2026. `SignupForm` in `AuthGate.tsx` shows `signUpError.message` with no translation. That string is the browser’s network failure from `supabase.auth.signUp`: the Auth request did not receive an HTTP response. It is not a display-name, email, or password validation message. This review did not log out or submit a new account, because a signed-in session was already open and logout clears the device footprint after a successful save. The client uses only the public anon key. Do not add the service-role key to chase this. Do not change application code for it until the user asks.
+- Live database setup is unconfirmed from this workspace. A paused or unreachable Supabase project can produce the same fetch failure.
 - Re-running `story_comments.sql` after `story_photos.sql` aborts. Stored data should remain, but the re-run fails.
 - Comments on the six local sample ids fail the foreign key because those ids were not inserted.
 - Month-only snapshots cannot record two different saves in the same month. Dated snapshots can. Both forms can be read back and edited by opening Update My Habits, which always starts from the newest full answer set. There is no UI to reopen an older snapshot and edit that historical copy in place. A new save appends. It does not overwrite the older copy.
@@ -596,22 +607,23 @@ The swipe implementation remains in `AppShell.tsx` for a destination that later 
 
 ## 9. Development roadmap
 
-**Current phase:** continuous habit tracking and the optional monthly recap are in the working tree. They are not on `origin/main`. The next useful work is verification and a decision about Explore’s baseline, not a new navigation.
+**Current phase:** habit tracking and the optional monthly recap are on `origin/main` (`972d7af`). Display preferences and the graph’s “estimated carbon footprint” wording are implemented locally and are not committed. The next useful work is the account-creation fetch failure and a decision about Explore’s baseline, not a new navigation. Do not deploy until the user asks.
 
 Already done, in order:
 
 1. The calculation and the JSON snapshot model were inspected. No new assessments table is required.
 2. Category-specific habit updates are implemented.
 3. Historical snapshots are preserved. New saves append.
-4. The graph is a single estimated-annual series titled Your Footprint Over Time.
+4. The graph is one series titled Your Footprint Over Time. The axis says **Estimated carbon footprint**. Each point is still an estimated year.
 5. The recap uses the latest month and does not invent a reduction.
+6. Display preferences and the illustrated avatar editor are in the working tree. Light is the default. Warm Dim is the dark appearance. Avatar colors stay the same in both themes.
 
 Still ahead, when the user asks:
 
-6. Confirm calculation behavior that should stay (overlap, defaults, annual-versus-potential) and decide whether Explore should use the latest answers.
-7. Test auth, footprint reload after logout, community SQL, and a real phone. Do not treat a sample heart or the −1.4 t card as a user calculation.
-8. Refine spacing and copy from user testing.
-9. Commit and deploy only when asked. There is no Vercel config to update until a deployment target exists.
+7. Fix account creation’s **Failed to fetch** error, then test signup, login, footprint reload after logout, community SQL, and a real phone. Do not treat a sample heart or the −1.4 t card as a user calculation.
+8. Confirm calculation behavior that should stay (overlap, defaults, annual-versus-potential) and decide whether Explore should use the latest answers.
+9. Refine spacing and copy from user testing.
+10. Commit and deploy only when asked. There is no Vercel config to update until a deployment target exists. Do not deploy over the signup failure unless the user asks.
 
 Do not start a navigation redesign. Do not restore swipe panes. Do not plot `history.scenarioKg`. Do not describe an estimated-year change as carbon already saved.
 
@@ -626,13 +638,15 @@ Do not start a navigation redesign. Do not restore swipe panes. Do not plot `his
 7. The U.S. chart and By category show the latest lifestyle estimate. The first graph point remains the original survey. Explore potential still uses that original survey until the user changes that rule.
 8. The recap is optional. Its month comes from the latest snapshot. It must not invent habits, community activity, or reductions.
 9. Category icons stay the Lucide set above. The welcome logo stays the two-leaf SVG. Auth headers use the white lockup. Do not redesign either.
-10. Every `PhoneShell` header is `#71c39e` with white text and no decorative circles. The welcome screen is ivory.
-11. Page background stays `#faf7f0`. Cards stay white. Primary text stays `#173e38`.
+10. In the Light theme, every `PhoneShell` header is `#71c39e` with white text and no decorative circles. The Light welcome screen is ivory. Warm Dim may darken those surfaces when that appearance is selected. Do not remove the Light colors.
+11. In the Light theme, the page background stays `#faf7f0`, cards stay white, and primary text stays `#173e38`. Warm Dim uses the dark palette in section 2. Light remains the default for a new user.
 12. Together’s sample total stays labeled Sample and stays `−1.4 tCO₂e`. Hearting a card must not call `toggleRec`. **Try it too** may.
 13. The six photo samples stay local. Do not insert them into Supabase.
 14. Do not commit, push, deploy, or run SQL unless the user asks.
 15. Accounts use the public Supabase key only. Log out clears the device footprint after the account save succeeds. Do not delete the auth user from the client.
 16. `.app-frame` and the closed-details rule are load-bearing.
+17. Display has Light, Warm Dim, and System default. Light is the default. The choice persists in `carbon-compass-appearance` and applies immediately. Do not add a separate Save button for it.
+18. The account avatar is the illustrated `AvatarPortrait`, saved on the footprint as `avatar`. Do not restore profile-photo upload unless the user asks. Other people cannot see the avatar until that product decision changes.
 
 ### How to work in a new chat
 

@@ -11,6 +11,7 @@ import {
 } from "../model/checkin";
 import type { MonthRecord } from "../model/progress";
 import { upsertMonth } from "../model/progress";
+import { parseAvatar, type AvatarConfig } from "../model/avatar";
 import type { Answers, Category, HabitId, HeatSource } from "../model/types";
 import { habitOrder } from "../model/types";
 
@@ -21,6 +22,7 @@ export type Profile = {
   history: MonthRecord[];
   checkIns: CheckInSnapshot[];
   baselineMonth: string | null;
+  avatar?: AvatarConfig;
 };
 
 const KEY = "carbon-compass-profile";
@@ -155,6 +157,7 @@ function migrateProfile(value: unknown): Profile | null {
     history: readHistory(value),
     checkIns: readCheckIns(value),
     baselineMonth: readBaselineMonth(value),
+    avatar: readAvatar(asRecord(value)?.avatar),
   };
 }
 
@@ -230,6 +233,11 @@ function tempFromHabit(value: unknown): number {
   if (value === "warmer") return assumptions.typicalWinterF + assumptions.thermostatDegrees;
   if (value === "cooler") return assumptions.typicalWinterF - assumptions.thermostatDegrees;
   return assumptions.typicalWinterF;
+}
+
+function readAvatar(value: unknown): AvatarConfig | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  return parseAvatar(value);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

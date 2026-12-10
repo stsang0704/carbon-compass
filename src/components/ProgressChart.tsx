@@ -49,23 +49,23 @@ export function ProgressChart({ points }: { points: ProgressPoint[] }) {
             x2={width - pad.right}
             y1={y(value)}
             y2={y(value)}
-            stroke="rgba(23, 62, 56, 0.12)"
+            stroke="var(--chart-grid)"
             strokeWidth="1"
           />
-          <text x={pad.left - 6} y={y(value) + 4} textAnchor="end" fill="#3e5c55" fontSize="10">
+          <text className="progress-chart-label" x={pad.left - 6} y={y(value) + 4} textAnchor="end" fill="var(--chart-label)" fontSize="10">
             {tonnesLabel(value)}
           </text>
         </g>
       ))}
-      <path d={path} fill="none" stroke="#146b4e" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <path className="progress-chart-line" d={path} fill="none" stroke="var(--chart-line)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {points.map((point, index) => (
         <circle
           key={`${point.kind}-${point.savedAt ?? point.month}-${index}`}
           cx={x(index)}
           cy={y(point.carbonKg / 1000)}
           r="4.5"
-          fill={point.kind === "baseline" ? "#8eaea0" : "#4fc59b"}
-          stroke="#173e38"
+          fill={point.kind === "baseline" ? "var(--chart-dot-first)" : "var(--chart-dot)"}
+          stroke="var(--chart-dot-stroke)"
           strokeWidth="1.5"
         />
       ))}
@@ -76,7 +76,7 @@ export function ProgressChart({ points }: { points: ProgressPoint[] }) {
             x={labelX(index, points.length, x(index), width)}
             y={height - 8}
             textAnchor={labelAnchor(index, points.length)}
-            fill="#3e5c55"
+            fill="var(--chart-label)"
             fontSize="10"
           >
             {names[index]}

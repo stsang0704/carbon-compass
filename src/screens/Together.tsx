@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CategoryGlyph } from "../components/CategoryBreakdown";
 import { CommentGlyph, CheckGlyph, ChevronGlyph, HeartGlyph, PlusGlyph, Portrait, SceneArt, StatCloud, StatPeople } from "../components/Illustrations";
+import { AvatarPortrait } from "../components/AvatarPortrait";
 import { PhoneShell } from "../components/PhoneShell";
-import { ProfileMark } from "../components/ProfileMark";
+import type { AvatarConfig } from "../model/avatar";
 import { ShareStorySheet } from "../components/ShareStorySheet";
 import { StoryCommentsSheet } from "../components/StoryCommentsSheet";
 import type { RecId } from "../data/recommendations";
@@ -22,7 +23,7 @@ const categoryLabel: Record<Category, string> = {
 
 type Props = {
   selected: RecId[];
-  profilePhotoUrl: string | null;
+  avatar: AvatarConfig;
   onTry: (id: RecId) => void;
   onBrowse: (category: Category) => void;
 };
@@ -48,7 +49,7 @@ type FeedCard = HomeActivity & {
   authorId?: string;
 };
 
-export function Together({ selected, profilePhotoUrl, onTry }: Props) {
+export function Together({ selected, avatar, onTry }: Props) {
   const { session } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
   const [feed, setFeed] = useState<ActivityFeed>("friends");
@@ -149,7 +150,7 @@ export function Together({ selected, profilePhotoUrl, onTry }: Props) {
                 card={card}
                 hearted={Boolean(hearted[card.id])}
                 trying={selected.includes(card.recId)}
-                profilePhotoUrl={card.authorId && card.authorId === session?.user.id ? profilePhotoUrl : null}
+                avatar={card.authorId && card.authorId === session?.user.id ? avatar : null}
                 commentCount={counts[card.postId] ?? demoCommentCount(card.postId)}
                 onHeart={() => setHearted((current) => ({ ...current, [card.id]: !current[card.id] }))}
                 onTry={() => onTry(card.recId)}
@@ -179,7 +180,7 @@ export function Together({ selected, profilePhotoUrl, onTry }: Props) {
           storyId={openStory.postId}
           title={openStory.title}
           userId={session?.user.id ?? null}
-          profilePhotoUrl={profilePhotoUrl}
+          avatar={avatar}
           live={liveComments}
           demo={demoThreads(openStory.postId)}
           loadError={commentError}
@@ -237,7 +238,7 @@ function ActivityCard({
   hearted,
   trying,
   commentCount,
-  profilePhotoUrl,
+  avatar,
   onHeart,
   onTry,
   onComments,
@@ -246,7 +247,7 @@ function ActivityCard({
   hearted: boolean;
   trying: boolean;
   commentCount: number;
-  profilePhotoUrl: string | null;
+  avatar: AvatarConfig | null;
   onHeart: () => void;
   onTry: () => void;
   onComments: () => void;
@@ -256,14 +257,9 @@ function ActivityCard({
     <article className={`calc cc-activity cc-activity-${card.category}`}>
       <div className="cc-card-top">
         <div className="cc-card-copy">
-          {profilePhotoUrl ? (
+          {avatar ? (
             <span className="cc-letter has-photo">
-              <ProfileMark
-                url={profilePhotoUrl}
-                className="cc-user-photo"
-                alt=""
-                fallback={<span>{card.letter ?? "?"}</span>}
-              />
+              <AvatarPortrait avatar={avatar} />
             </span>
           ) : card.letter ? (
             <span className="cc-letter" aria-hidden="true">

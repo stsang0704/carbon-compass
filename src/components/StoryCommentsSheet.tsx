@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { ProfileMark } from "./ProfileMark";
+import { AvatarPortrait } from "./AvatarPortrait";
+import type { AvatarConfig } from "../model/avatar";
 import {
   addStoryComment,
   deleteStoryComment,
@@ -14,7 +15,7 @@ type Props = {
   storyId: string;
   title: string;
   userId: string | null;
-  profilePhotoUrl: string | null;
+  avatar: AvatarConfig;
   live: StoryComment[];
   demo: StoryThread[];
   loadError: string | null;
@@ -26,7 +27,7 @@ export function StoryCommentsSheet({
   storyId,
   title,
   userId,
-  profilePhotoUrl,
+  avatar,
   live,
   demo,
   loadError,
@@ -138,7 +139,7 @@ export function StoryCommentsSheet({
                 key={thread.id}
                 thread={thread}
                 userId={userId}
-                profilePhotoUrl={profilePhotoUrl}
+                avatar={avatar}
                 canReply={canReply}
                 onReply={setReplyTo}
                 editingId={editingId}
@@ -192,7 +193,7 @@ export function StoryCommentsSheet({
 function CommentThread({
   thread,
   userId,
-  profilePhotoUrl = null,
+  avatar,
   canReply,
   onReply,
   editingId,
@@ -207,7 +208,7 @@ function CommentThread({
 }: {
   thread: StoryThread;
   userId: string | null;
-  profilePhotoUrl?: string | null;
+  avatar?: AvatarConfig | null;
   canReply?: boolean;
   onReply?: (comment: StoryComment) => void;
   editingId?: string | null;
@@ -225,7 +226,7 @@ function CommentThread({
       <CommentRow
         comment={thread}
         userId={userId}
-        profilePhotoUrl={profilePhotoUrl}
+        avatar={avatar}
         canReply={canReply}
         onReply={onReply}
         editingId={editingId}
@@ -245,7 +246,7 @@ function CommentThread({
               key={reply.id}
               comment={reply}
               userId={userId}
-              profilePhotoUrl={profilePhotoUrl}
+              avatar={avatar}
               editingId={editingId}
               editDraft={editDraft}
               confirmDeleteId={confirmDeleteId}
@@ -266,7 +267,7 @@ function CommentThread({
 function CommentRow({
   comment,
   userId,
-  profilePhotoUrl = null,
+  avatar,
   canReply,
   onReply,
   editingId,
@@ -281,7 +282,7 @@ function CommentRow({
 }: {
   comment: StoryComment;
   userId: string | null;
-  profilePhotoUrl?: string | null;
+  avatar?: AvatarConfig | null;
   canReply?: boolean;
   onReply?: (comment: StoryComment) => void;
   editingId?: string | null;
@@ -301,12 +302,8 @@ function CommentRow({
   const initial = deleted ? "" : comment.authorName.trim().charAt(0).toUpperCase() || "M";
   return (
     <div className="story-comment">
-      <span className={`story-avatar ${comment.demo ? "is-demo" : ""} ${mine && profilePhotoUrl ? "has-photo" : ""}`} aria-hidden="true">
-        {mine && profilePhotoUrl ? (
-          <ProfileMark url={profilePhotoUrl} className="cc-user-photo" fallback={initial} />
-        ) : (
-          initial
-        )}
+      <span className={`story-avatar ${comment.demo ? "is-demo" : ""} ${mine && avatar ? "has-photo" : ""}`} aria-hidden="true">
+        {mine && avatar ? <AvatarPortrait avatar={avatar} /> : initial}
       </span>
       <div>
         <p className="story-comment-meta">

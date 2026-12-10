@@ -9,6 +9,7 @@ type Props = {
   hero?: ReactNode;
   overlap?: ReactNode;
   heroTone?: "teal";
+  className?: string;
 };
 
 export function PhoneShell({
@@ -20,10 +21,11 @@ export function PhoneShell({
   hero,
   overlap,
   heroTone,
+  className,
 }: Props) {
   const nav = Boolean(onBack || action || (kicker && !hero));
   return (
-    <div className={`phone ${hero ? "split" : "plain"}`}>
+    <div className={`phone ${hero ? "split" : "plain"}${className ? ` ${className}` : ""}`}>
       <header className={`hero${heroTone === "teal" ? " is-teal" : ""}`}>
         {nav ? (
           <div className="topbar">

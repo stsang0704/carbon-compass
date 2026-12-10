@@ -14,9 +14,9 @@ import { Methodology } from "./screens/Methodology";
 import { MonthRecap } from "./screens/MonthRecap";
 import { Together } from "./screens/Together";
 import { Welcome } from "./screens/Welcome";
+import { defaultAvatar } from "./model/avatar";
 import { fetchAccount, saveFootprint } from "./state/accountData";
 import { useAuth } from "./state/auth";
-import { loadProfilePhoto, type ProfilePhoto } from "./state/profilePhoto";
 import { clearProfile, loadProfile, recordCheckIn, saveProfile, scenarioOf, withMonthRecord } from "./state/profile";
 import type { Profile } from "./state/profile";
 import type { Answers, Category } from "./model/types";
@@ -52,12 +52,6 @@ export function App() {
   const seenUser = useRef<string | null | undefined>(undefined);
   const [entry, setEntry] = useState<"login" | "signup" | null>(null);
   const [entryUser, setEntryUser] = useState<string | null>(userId ?? null);
-  const [avatar, setAvatar] = useState<ProfilePhoto>({ path: null, url: null });
-  const [avatarUser, setAvatarUser] = useState<string | null>(userId ?? null);
-  if ((userId ?? null) !== avatarUser) {
-    setAvatarUser(userId ?? null);
-    setAvatar({ path: null, url: null });
-  }
   if ((userId ?? null) !== entryUser) {
     setEntryUser(userId ?? null);
     setEntry(null);
@@ -106,17 +100,6 @@ export function App() {
   }, [ready, configured, userId]);
 
   useEffect(() => {
-    if (!ready || !configured || !userId) return;
-    let cancel = false;
-    void loadProfilePhoto().then((photo) => {
-      if (!cancel) setAvatar(photo);
-    });
-    return () => {
-      cancel = true;
-    };
-  }, [ready, configured, userId]);
-
-  useEffect(() => {
     if (!profile || !accountReady || !userId) return;
     const recorded = withMonthRecord(profile);
     if (recorded !== profile) {
@@ -131,7 +114,15 @@ export function App() {
   const selected = profile?.selectedRecIds ?? [];
 
   function finishBaseline(baseline: Answers) {
-    setProfile({ baseline, overrides: {}, selectedRecIds: [], history: [], checkIns: [], baselineMonth: monthKey() });
+    setProfile((current) => ({
+      baseline,
+      overrides: {},
+      selectedRecIds: [],
+      history: [],
+      checkIns: [],
+      baselineMonth: monthKey(),
+      avatar: current?.avatar,
+    }));
     setDestination("impact");
     setPanes(initialPanes);
     setScreen({ name: "app" });
@@ -209,8 +200,7 @@ export function App() {
             userId={userId}
             email={session.user.email ?? ""}
             profile={profile}
-            avatar={avatar}
-            onAvatarChange={setAvatar}
+            onProfileChange={setProfile}
             onBack={() => setScreen({ name: "app" })}
             onLoggedOut={() => {
               setProfile(null);
@@ -238,7 +228,7 @@ export function App() {
           onPane={(nextDestination, pane) =>
             setPanes((current) => ({ ...current, [nextDestination]: pane }))
           }
-          avatarUrl={avatar.url}
+          avatar={profile.avatar ?? defaultAvatar()}
           onAccount={() => setScreen({ name: "account" })}
           views={{
             together: [
@@ -246,7 +236,7 @@ export function App() {
                 key="together"
                 selected={selected}
                 onTry={toggleRec}
-                profilePhotoUrl={avatar.url}
+                avatar={profile.avatar ?? defaultAvatar()}
                 onBrowse={(category) => {
                   setBrowseCategory(category);
                   openExplore("browse");

@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type TouchEvent } from "react";
-import { ChartColumn, Compass, UserRound, UsersRound, type LucideIcon } from "lucide-react";
-import { ProfileMark } from "./ProfileMark";
+import { ChartColumn, Compass, UsersRound, type LucideIcon } from "lucide-react";
+import { AvatarPortrait } from "./AvatarPortrait";
+import type { AvatarConfig } from "../model/avatar";
 
 export type Destination = "together" | "explore" | "impact";
 export type PaneIndex = number;
@@ -21,20 +22,16 @@ type Props = {
   panes: Record<Destination, PaneIndex>;
   onDestination: (destination: Destination) => void;
   onPane: (destination: Destination, pane: PaneIndex) => void;
-  avatarUrl: string | null;
+  avatar: AvatarConfig;
   onAccount: () => void;
   views: Record<Destination, ReactNode[]>;
 };
 
-export function AppShell({ destination, panes, onDestination, onPane, avatarUrl, onAccount, views }: Props) {
+export function AppShell({ destination, panes, onDestination, onPane, avatar, onAccount, views }: Props) {
   return (
     <div className="app-shell">
       <button className="account-launch" type="button" aria-label="Profile and settings" onClick={onAccount}>
-        <ProfileMark
-          url={avatarUrl}
-          className="account-launch-photo"
-          fallback={<UserRound size={22} strokeWidth={1.75} absoluteStrokeWidth />}
-        />
+        <AvatarPortrait avatar={avatar} />
       </button>
       {destinations.map((item) => (
         <section
