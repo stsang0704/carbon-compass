@@ -12,7 +12,10 @@ describe("avatar config", () => {
     });
     expect(parseAvatar({ character: "bun", clothing: "forest", background: "mint" })).toEqual({
       character: "bun",
+      clothing: "forest",
+      background: "mint",
     });
+    expect(parseAvatar({ character: "cap", background: "nope" })).toEqual({ character: "cap" });
   });
 
   it("round-trips a saved avatar without changing the footprint answers", () => {
@@ -47,7 +50,7 @@ describe("avatar config", () => {
       history: [],
       checkIns: [],
       baselineMonth: "2026-12",
-      avatar: { character: "ponytail" },
+      avatar: { character: "ponytail", background: "lavender" },
     };
     saveProfile(profile);
     const loaded = loadProfile();

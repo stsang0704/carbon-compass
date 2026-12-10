@@ -14,10 +14,35 @@ export const characters = [
   { id: "cap", label: "Cap" },
 ] as const;
 
+export const clothingColors = [
+  { id: "forest", label: "Forest", value: "#388A65" },
+  { id: "sage", label: "Sage", value: "#8EA88A" },
+  { id: "clay", label: "Clay", value: "#B86E50" },
+  { id: "butter", label: "Butter", value: "#E5C477" },
+  { id: "coral", label: "Coral", value: "#CD7680" },
+  { id: "lavender", label: "Lavender", value: "#9990B5" },
+  { id: "blue", label: "Blue", value: "#668FA5" },
+  { id: "cream", label: "Cream", value: "#EFE3CF" },
+] as const;
+
+export const backgroundColors = [
+  { id: "cream", label: "Cream", value: "#F2E5D1" },
+  { id: "mint", label: "Mint", value: "#D9EDDF" },
+  { id: "butter", label: "Butter", value: "#F5E3AD" },
+  { id: "coral", label: "Soft coral", value: "#F2C9C2" },
+  { id: "clay", label: "Clay", value: "#D8AA90" },
+  { id: "lavender", label: "Lavender", value: "#E3D9EC" },
+  { id: "blue", label: "Powder blue", value: "#D3E3EB" },
+] as const;
+
 export type CharacterId = (typeof characters)[number]["id"];
+export type ClothingColorId = (typeof clothingColors)[number]["id"];
+export type BackgroundColorId = (typeof backgroundColors)[number]["id"];
 
 export type AvatarConfig = {
   character: CharacterId;
+  background?: BackgroundColorId;
+  clothing?: ClothingColorId;
 };
 
 const legacyCharacter: Record<string, CharacterId> = {
@@ -52,11 +77,28 @@ export function defaultAvatar(): AvatarConfig {
 export function parseAvatar(value: unknown): AvatarConfig {
   const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const named = typeof raw.character === "string" ? raw.character : typeof raw.hair === "string" ? raw.hair : "";
-  return { character: characterId(named, defaultAvatar().character) };
+  const avatar: AvatarConfig = { character: characterId(named, defaultAvatar().character) };
+  // Older hair-only records keep their original illustration. Colors apply only
+  // after a portrait has been saved with an explicit character id.
+  if (typeof raw.character === "string") {
+    const background = colorId(backgroundColors, raw.background);
+    const clothing = colorId(clothingColors, raw.clothing);
+    if (background) avatar.background = background;
+    if (clothing) avatar.clothing = clothing;
+  }
+  return avatar;
 }
 
 export function sameAvatar(a: AvatarConfig, b: AvatarConfig) {
-  return a.character === b.character;
+  return a.character === b.character && a.background === b.background && a.clothing === b.clothing;
+}
+
+export function clothingFill(id: ClothingColorId) {
+  return clothingColors.find((item) => item.id === id)?.value ?? "#388A65";
+}
+
+export function backgroundFill(id: BackgroundColorId) {
+  return backgroundColors.find((item) => item.id === id)?.value ?? "#F2E5D1";
 }
 
 export function characterLabel(id: CharacterId) {
@@ -66,4 +108,8 @@ export function characterLabel(id: CharacterId) {
 function characterId(value: string, fallback: CharacterId): CharacterId {
   if (characters.some((item) => item.id === value)) return value as CharacterId;
   return legacyCharacter[value] ?? fallback;
+}
+
+function colorId<T extends string>(options: readonly { id: T }[], value: unknown): T | undefined {
+  return typeof value === "string" && options.some((item) => item.id === value) ? (value as T) : undefined;
 }
