@@ -16,6 +16,19 @@ describe("avatar config", () => {
       background: "mint",
     });
     expect(parseAvatar({ character: "cap", background: "nope" })).toEqual({ character: "cap" });
+    expect(parseAvatar({ character: "braids" })).toEqual({ character: "ponytail" });
+    expect(parseAvatar({ character: "sweater", clothing: "cream" })).toEqual({
+      character: "buzz",
+      clothing: "cream",
+    });
+    expect(parseAvatar({ hair: "auburn" })).toEqual({ character: "side-part" });
+    expect(parseAvatar({ character: "buzz", hairColor: "golden-blonde", clothing: "blue", background: "mint" })).toEqual({
+      character: "buzz",
+      hairColor: "golden-blonde",
+      clothing: "blue",
+      background: "mint",
+    });
+    expect(parseAvatar({ character: "bob", hairColor: "nope" })).toEqual({ character: "bob" });
   });
 
   it("round-trips a saved avatar without changing the footprint answers", () => {
@@ -50,7 +63,7 @@ describe("avatar config", () => {
       history: [],
       checkIns: [],
       baselineMonth: "2026-12",
-      avatar: { character: "ponytail", background: "lavender" },
+      avatar: { character: "ponytail", hairColor: "chestnut", background: "lavender" },
     };
     saveProfile(profile);
     const loaded = loadProfile();

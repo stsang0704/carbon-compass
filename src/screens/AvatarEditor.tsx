@@ -8,11 +8,11 @@ import {
   characters,
   clothingColors,
   clothingFill,
+  hairColors,
+  hairFill,
   sameAvatar,
   type AvatarConfig,
 } from "../model/avatar";
-import { clothingMask } from "../model/avatarCharacters";
-
 export function AvatarEditor({
   initial,
   onBack,
@@ -27,7 +27,6 @@ export function AvatarEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const unchanged = Boolean(saved && sameAvatar(draft, saved));
-  const clothingReady = Boolean(clothingMask[draft.character]);
 
   function update(next: AvatarConfig) {
     setDraft(next);
@@ -56,7 +55,7 @@ export function AvatarEditor({
         <>
           <p className="kicker">Profile</p>
           <h2>Choose your avatar</h2>
-          <p className="lede">Pick a portrait. Background and clothing colors are optional.</p>
+          <p className="lede">Pick a portrait. Hair, background, and clothing colors are optional.</p>
         </>
       }
     >
@@ -77,6 +76,28 @@ export function AvatarEditor({
           </button>
         ))}
       </div>
+      <section className="avatar-panel" aria-labelledby="avatar-hair">
+        <h3 id="avatar-hair">Hair</h3>
+        <div className="avatar-swatches" role="group" aria-label="Hair color">
+          <button
+            className={`avatar-original${draft.hairColor ? "" : " is-selected"}`}
+            type="button"
+            aria-pressed={!draft.hairColor}
+            onClick={() => update(without(draft, "hairColor"))}
+          >
+            Original
+          </button>
+          {hairColors.map((color) => (
+            <Swatch
+              key={color.id}
+              label={color.label}
+              fill={hairFill(color.id)}
+              pressed={draft.hairColor === color.id}
+              onSelect={() => update({ ...draft, hairColor: color.id })}
+            />
+          ))}
+        </div>
+      </section>
       <section className="avatar-panel" aria-labelledby="avatar-background">
         <h3 id="avatar-background">Background</h3>
         <div className="avatar-swatches" role="group" aria-label="Background color">
@@ -101,29 +122,25 @@ export function AvatarEditor({
       </section>
       <section className="avatar-panel" aria-labelledby="avatar-clothing">
         <h3 id="avatar-clothing">Clothing</h3>
-        {clothingReady ? (
-          <div className="avatar-swatches" role="group" aria-label="Clothing color">
-            <button
-              className={`avatar-original${draft.clothing ? "" : " is-selected"}`}
-              type="button"
-              aria-pressed={!draft.clothing}
-              onClick={() => update(without(draft, "clothing"))}
-            >
-              Original
-            </button>
-            {clothingColors.map((color) => (
-              <Swatch
-                key={color.id}
-                label={color.label}
-                fill={clothingFill(color.id)}
-                pressed={draft.clothing === color.id}
-                onSelect={() => update({ ...draft, clothing: color.id })}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="avatar-note">Clothing color is available for Long hair only. This portrait keeps its original clothes.</p>
-        )}
+        <div className="avatar-swatches" role="group" aria-label="Clothing color">
+          <button
+            className={`avatar-original${draft.clothing ? "" : " is-selected"}`}
+            type="button"
+            aria-pressed={!draft.clothing}
+            onClick={() => update(without(draft, "clothing"))}
+          >
+            Original
+          </button>
+          {clothingColors.map((color) => (
+            <Swatch
+              key={color.id}
+              label={color.label}
+              fill={clothingFill(color.id)}
+              pressed={draft.clothing === color.id}
+              onSelect={() => update({ ...draft, clothing: color.id })}
+            />
+          ))}
+        </div>
       </section>
       {error ? <p className="form-error">{error}</p> : null}
       {saved && unchanged ? (
@@ -161,7 +178,7 @@ function Swatch({
   );
 }
 
-function without(avatar: AvatarConfig, key: "background" | "clothing"): AvatarConfig {
+function without(avatar: AvatarConfig, key: "hairColor" | "background" | "clothing"): AvatarConfig {
   const next = { ...avatar };
   delete next[key];
   return next;

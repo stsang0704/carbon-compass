@@ -1,12 +1,21 @@
-export type AppearanceChoice = "light" | "dim" | "system";
-export type ThemeName = "light" | "dim";
+export type AppearanceChoice = "light" | "dim" | "system" | "spring" | "summer" | "fall" | "winter";
+export type ThemeName = "light" | "dim" | "spring" | "summer" | "fall" | "winter";
 
 export const APPEARANCE_KEY = "carbon-compass-appearance";
 
-const choices = new Set<AppearanceChoice>(["light", "dim", "system"]);
+const aliases: Record<string, AppearanceChoice> = {
+  light: "light",
+  dim: "dim",
+  dark: "dim",
+  system: "system",
+  spring: "spring",
+  summer: "summer",
+  fall: "fall",
+  winter: "winter",
+};
 
 export function parseAppearance(value: string | null): AppearanceChoice {
-  return value && choices.has(value as AppearanceChoice) ? (value as AppearanceChoice) : "light";
+  return (value && aliases[value]) || "light";
 }
 
 export function resolveTheme(choice: AppearanceChoice, systemDark: boolean): ThemeName {
@@ -33,9 +42,18 @@ export function applyAppearance(choice: AppearanceChoice, systemDark = systemPre
   root.dataset.theme = theme;
   root.style.colorScheme = theme === "dim" ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dim" ? "#146b4e" : "#53AB8B");
+  if (meta) meta.setAttribute("content", themeColor[theme]);
   return theme;
 }
+
+const themeColor: Record<ThemeName, string> = {
+  light: "#53AB8B",
+  dim: "#146b4e",
+  spring: "#FFF7F8",
+  summer: "#2E7975",
+  fall: "#A45D3C",
+  winter: "#526D8A",
+};
 
 export function saveAppearance(choice: AppearanceChoice): ThemeName {
   try {

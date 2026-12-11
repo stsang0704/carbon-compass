@@ -17,7 +17,8 @@
         var choice = "light";
         try {
           var stored = localStorage.getItem("carbon-compass-appearance");
-          if (stored === "light" || stored === "dim" || stored === "system") choice = stored;
+          if (stored === "dark") stored = "dim";
+          if (stored === "light" || stored === "dim" || stored === "system" || stored === "spring" || stored === "summer" || stored === "fall" || stored === "winter") choice = stored;
         } catch (error) {}
         var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
         var theme = choice === "system" ? (dark ? "dim" : "light") : choice;

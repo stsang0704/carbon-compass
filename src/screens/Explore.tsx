@@ -112,7 +112,7 @@ export function Explore({
                 {open ? (
                   <div className="explore-category-body">
                     <SuggestionGroup
-                      title="Small changes"
+                      title="Smaller changes"
                       recs={small}
                       baseline={baseline}
                       selected={selected}

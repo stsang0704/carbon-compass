@@ -30,9 +30,6 @@ type Props = {
 export function AppShell({ destination, panes, onDestination, onPane, avatar, onAccount, views }: Props) {
   return (
     <div className="app-shell">
-      <button className="account-launch" type="button" aria-label="Profile and settings" onClick={onAccount}>
-        <AvatarPortrait avatar={avatar} />
-      </button>
       {destinations.map((item) => (
         <section
           key={item.id}
@@ -45,6 +42,8 @@ export function AppShell({ destination, panes, onDestination, onPane, avatar, on
             pane={panes[item.id]}
             onPane={(pane) => onPane(item.id, pane)}
             views={views[item.id]}
+            avatar={avatar}
+            onAccount={onAccount}
           />
         </section>
       ))}
@@ -75,11 +74,15 @@ function ViewPair({
   pane,
   onPane,
   views,
+  avatar,
+  onAccount,
 }: {
   labels: string[];
   pane: PaneIndex;
   onPane: (pane: PaneIndex) => void;
   views: ReactNode[];
+  avatar: AvatarConfig;
+  onAccount: () => void;
 }) {
   const count = labels.length;
   const index = Math.min(Math.max(pane, 0), Math.max(count - 1, 0));
@@ -224,6 +227,9 @@ function ViewPair({
                 inert={!active}
                 aria-hidden={!active}
               >
+                <button className="account-launch" type="button" aria-label="Profile and settings" onClick={onAccount}>
+                  <AvatarPortrait avatar={avatar} />
+                </button>
                 {view}
               </div>
             );

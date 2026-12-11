@@ -53,12 +53,12 @@ export function RecommendationCard({
           <p className={`difficulty-pill difficulty-${rec.difficulty}`}>{difficultyLabel[rec.difficulty]}</p>
         ) : null}
         {shareTag ? <p className="rec-share-tag">{shareTag}</p> : null}
-        {impactAsPill ? <p className="rec-share-tag">{impactLabel}</p> : null}
       </div>
       {impactAsPill ? null : <p className="rec-impact">{impactLabel}</p>}
       {added ? <p className="rec-added-label">Added to my changes</p> : null}
       <div className="rec-panel">
         <div className="rec-panel-inner" inert={!open}>
+          {impactAsPill ? <p className="rec-detail-impact">{impactLabel}</p> : null}
           <h4>How to start</h4>
           <p>{rec.how}</p>
           <h4>Why it helps</h4>

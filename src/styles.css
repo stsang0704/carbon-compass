@@ -5,7 +5,8 @@
   --forest-soft: #3e5c55;
   --cream: #ffffff;
   --page: #faf7f0;
-  --card: #ffffff;
+  --surface: #fcfaf5;
+  --card: var(--surface);
   --shadow: 0 8px 24px rgba(88, 64, 36, 0.08);
   --sand: #dff5e6;
   --mint: #dff5e6;
@@ -637,7 +638,7 @@ h2 {
 .savings {
   border-radius: 24px;
   padding: 18px 18px 16px;
-  background: var(--cream);
+  background: var(--surface);
   color: var(--forest);
   box-shadow: var(--shadow);
 }
@@ -761,7 +762,7 @@ h2 {
   width: 100%;
   text-align: left;
   border: 0;
-  background: var(--cream);
+  background: var(--surface);
   color: var(--forest);
 }
 
@@ -990,7 +991,7 @@ h2 {
 }
 
 .control-card {
-  background: var(--cream);
+  background: var(--surface);
   color: var(--forest);
   border-radius: 24px;
   padding: 18px 16px 16px;
@@ -1226,7 +1227,7 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 14px;
   padding: 16px;
   border-radius: 24px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
@@ -1475,6 +1476,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .view-pane {
+  position: relative;
   flex: 0 0 100%;
   width: 100%;
   height: 100%;
@@ -1733,7 +1735,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .rec-card {
-  background: var(--cream);
+  background: var(--surface);
   border-radius: 24px;
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -1845,6 +1847,15 @@ input[type="range"]::-moz-range-thumb {
   font-size: 22px !important;
   font-weight: 560;
   color: var(--green-deep) !important;
+}
+
+.rec-detail-impact {
+  margin: 2px 0 12px;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 560;
+  line-height: 1.2;
+  color: var(--green-deep);
 }
 
 .category-tiles {
@@ -2009,7 +2020,7 @@ input[type="range"]::-moz-range-thumb {
 .method-section {
   margin-top: 14px;
   border-radius: 22px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
   overflow: hidden;
   scroll-margin-top: 12px;
@@ -2225,7 +2236,7 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(252, 250, 245, 0.78);
   color: var(--forest);
   font-size: 12px;
   font-weight: 650;
@@ -2291,7 +2302,7 @@ input[type="range"]::-moz-range-thumb {
   min-height: 48px;
   border: 0;
   border-radius: 20px;
-  background: var(--cream);
+  background: var(--surface);
   color: var(--forest);
   padding: 0 14px;
   font: inherit;
@@ -2307,7 +2318,7 @@ input[type="range"]::-moz-range-thumb {
 .trial-field {
   padding: 14px;
   border-radius: 22px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
@@ -2326,7 +2337,7 @@ input[type="range"]::-moz-range-thumb {
 
 .trial-disclosure {
   border-radius: 22px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -2525,7 +2536,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 0;
   padding: 16px 18px;
   border-radius: 22px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
   font-size: 17px;
   line-height: 1.45;
@@ -2549,7 +2560,7 @@ input[type="range"]::-moz-range-thumb {
 
 .sources-disclosure {
   border-radius: 22px;
-  background: var(--cream);
+  background: var(--surface);
   box-shadow: var(--shadow);
   /* clip keeps the rounded corners without becoming the sticky scroll container */
   overflow: clip;
@@ -2646,10 +2657,79 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .breakdown-card {
-  background: var(--cream);
+  background: var(--surface);
   border-radius: 22px;
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+
+.potential-savings {
+  background: #e4f0f6;
+  border-radius: 28px;
+  padding: 18px 14px 16px;
+}
+
+.potential-savings h3 {
+  margin: 0 2px;
+  background: none;
+  color: #1c2836;
+  font-family: var(--sans);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.potential-savings .breakdown-card {
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(48, 78, 98, 0.08);
+}
+
+.potential-savings .breakdown-title,
+.potential-savings .breakdown-share-name,
+.potential-savings .breakdown-share-percent {
+  color: #1c2836;
+}
+
+.potential-savings .breakdown-meta,
+.potential-savings .breakdown-share-amount,
+.potential-savings .breakdown-share-note,
+.potential-savings .quiet {
+  color: #4a6074;
+}
+
+.potential-savings .glyph,
+.potential-savings .glyph-outline.glyph-food,
+.potential-savings .glyph-outline.glyph-travel,
+.potential-savings .glyph-outline.glyph-home,
+.potential-savings .glyph-outline.glyph-stuff {
+  background: #f2f5f7;
+  color: #5d6e7c;
+}
+
+.potential-savings .bar {
+  background: #e6eaee;
+}
+
+.potential-savings .bar-potential > .is-cut {
+  background: #c8cdd2;
+}
+
+:root[data-theme="summer"] .potential-savings {
+  background: #d9eae5;
+}
+
+:root[data-theme="summer"] .potential-savings .breakdown-card {
+  background: #fff3d4;
+}
+
+:root[data-theme="summer"] .potential-savings h3,
+:root[data-theme="summer"] .potential-savings .breakdown-title {
+  color: var(--forest);
+}
+
+:root[data-theme="summer"] .potential-savings .breakdown-meta,
+:root[data-theme="summer"] .potential-savings .quiet {
+  color: var(--forest-soft);
 }
 
 .breakdown-share {
@@ -2992,7 +3072,7 @@ input[type="range"]::-moz-range-thumb {
   padding: 10px 14px;
   border: 0;
   border-radius: 18px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--forest);
   font-size: 18px;
@@ -3311,7 +3391,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--cream);
+  background: var(--surface);
   border-radius: 24px;
   box-shadow: var(--shadow);
 }
@@ -3398,7 +3478,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .together-icon-btn-mint {
-  background: #ffffff;
+  background: var(--surface);
   color: var(--green-deep);
 }
 
@@ -3503,7 +3583,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 0;
   padding: 10px 8px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(252, 250, 245, 0.78);
   color: var(--green-deep);
 }
 
@@ -3574,7 +3654,7 @@ input[type="range"]::-moz-range-thumb {
 .together-avatar.is-small {
   width: 32px;
   height: 32px;
-  border-color: #ffffff;
+  border-color: var(--surface);
   font-size: 13px;
 }
 
@@ -3760,7 +3840,7 @@ input[type="range"]::-moz-range-thumb {
   border: 0;
   border-radius: 999px;
   padding: 8px 11px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--forest);
   font-weight: 650;
   box-shadow: var(--shadow);
@@ -3954,7 +4034,7 @@ input[type="range"]::-moz-range-thumb {
   min-width: 0;
   border: 0;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
   padding: 12px 16px;
   color: var(--forest);
@@ -3977,13 +4057,13 @@ input[type="range"]::-moz-range-thumb {
 .together-note {
   padding: 12px 14px;
   border-radius: 16px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
 .together-note-in {
   margin-top: 12px;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(252, 250, 245, 0.72);
   box-shadow: none;
 }
 
@@ -4152,7 +4232,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 12px auto 0;
   border-radius: 18px;
   object-fit: contain;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(252, 250, 245, 0.55);
 }
 
 .cc-story-caption {
@@ -4255,7 +4335,7 @@ input[type="range"]::-moz-range-thumb {
   max-height: 220px;
   border-radius: 18px;
   object-fit: contain;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(252, 250, 245, 0.55);
 }
 
 .cc-share-error {
@@ -4768,7 +4848,9 @@ input[type="range"]::-moz-range-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: top center;
+  transform-origin: top center;
+  transform: scale(var(--avatar-fill, 1));
 }
 
 .avatar-stage {
@@ -5191,7 +5273,7 @@ input[type="range"]::-moz-range-thumb {
   min-height: 176px;
   padding: 16px 8px 12px;
   border-radius: 22px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
@@ -5255,7 +5337,7 @@ input[type="range"]::-moz-range-thumb {
   min-width: 0;
   padding: 12px;
   border-radius: 18px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
@@ -5411,7 +5493,7 @@ input[type="range"]::-moz-range-thumb {
 .recap-share {
   padding: 14px;
   border-radius: 22px;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 
@@ -5623,6 +5705,7 @@ input[type="range"]::-moz-range-thumb {
   flex-direction: column;
   overflow: hidden;
   border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(23, 62, 56, 0.16);
 }
 
 .theme-preview-light {
@@ -5651,7 +5734,7 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 4px;
 }
 
-.theme-preview-light .theme-preview-card { background: #ffffff; }
+.theme-preview-light .theme-preview-card { background: #fcfaf5; }
 .theme-preview-dim .theme-preview-card { background: #394b40; }
 
 .theme-preview-line {
@@ -5671,6 +5754,7 @@ input[type="range"]::-moz-range-thumb {
   --forest-soft: #d8cec1;
   --cream: #2c2721;
   --page: #1c1814;
+  --surface: #2c2721;
   --card: #2c2721;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   --sand: #24362e;
@@ -5823,6 +5907,7 @@ input[type="range"]::-moz-range-thumb {
   --forest: #f5eddd;
   --forest-soft: #d0dbca;
   --page: #29382f;
+  --surface: #394b40;
   --card: #394b40;
   --cream: #394b40;
   --mint: #394b40;
@@ -5876,4 +5961,264 @@ input[type="range"]::-moz-range-thumb {
 :root[data-theme="dim"] .account-screen ::placeholder {
   color: #d0dbca;
   opacity: 0.8;
+}
+
+/* Seasonal themes. Default stays on :root. Dark stays on data-theme="dim". */
+:root[data-theme="spring"] {
+  --page: #f5e0e7;
+  --surface: #fbf6f7;
+  --card: #fbf6f7;
+  --mint: #e1ebd8;
+  --sand: #e1ebd8;
+  --fog: #e1ebd8;
+  --forest: #392b32;
+  --forest-soft: #59434e;
+  --green-deep: #8e4d68;
+  --green: #608965;
+  --line: rgba(57, 43, 50, 0.16);
+  --theme-header: #a85a78;
+  --theme-on-header: #ffffff;
+  --spring-button-on: #a15572;
+  --spring-header: #fff7f8;
+  --chart-line: #608965;
+  --chart-label: #59434e;
+  --chart-dot: #608965;
+  --chart-dot-stroke: #392b32;
+  --chart-grid: rgba(57, 43, 50, 0.12);
+}
+
+:root[data-theme="summer"] {
+  --page: #d9eae5;
+  --surface: #fff3d4;
+  --card: #fff3d4;
+  --mint: #91cfce;
+  --sand: #91cfce;
+  --fog: #91cfce;
+  --forest: #163330;
+  --forest-soft: #3e6460;
+  --green-deep: #1f5c58;
+  --line: rgba(22, 51, 48, 0.16);
+  --theme-header: #2e7975;
+  --theme-on-header: #ffffff;
+}
+
+:root[data-theme="summer"] .bottom-nav {
+  background: #fff3d4;
+}
+
+:root[data-theme="summer"] .bottom-nav-item.is-active {
+  background: #98d4d0;
+}
+
+:root[data-theme="fall"] {
+  --page: #f7e8d5;
+  --surface: #e5ac82;
+  --card: #e5ac82;
+  --mint: #d5d2ac;
+  --sand: #d5d2ac;
+  --fog: #d5d2ac;
+  --forest: #3a2418;
+  --forest-soft: #6e4e3c;
+  --green-deep: #7a3e24;
+  --line: rgba(58, 36, 24, 0.16);
+  --theme-header: #a45d3c;
+  --theme-on-header: #ffffff;
+}
+
+:root[data-theme="winter"] {
+  --page: #edf2f5;
+  --surface: #b9d3df;
+  --card: #b9d3df;
+  --mint: #dcd5eb;
+  --sand: #dcd5eb;
+  --fog: #dcd5eb;
+  --forest: #1c2836;
+  --forest-soft: #4a6074;
+  --green-deep: #3d5670;
+  --line: rgba(28, 40, 54, 0.16);
+  --theme-header: #526d8a;
+  --theme-on-header: #ffffff;
+}
+
+:root[data-theme="spring"] .hero,
+:root[data-theme="summer"] .hero,
+:root[data-theme="fall"] .hero,
+:root[data-theme="winter"] .hero {
+  background: var(--theme-header);
+  color: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .hero .kicker,
+:root[data-theme="spring"] .hero .screen-kicker,
+:root[data-theme="spring"] .hero .hero-count,
+:root[data-theme="spring"] .hero h2,
+:root[data-theme="spring"] .hero .hero-gallons,
+:root[data-theme="spring"] .hero .hero-gallons-unit,
+:root[data-theme="spring"] .hero .hero-trees,
+:root[data-theme="spring"] .hero .lede,
+:root[data-theme="spring"] .hero .hero-carbon,
+:root[data-theme="spring"] .hero .hero-close,
+:root[data-theme="spring"] .hero .icon-button,
+:root[data-theme="spring"] .hero .text-button,
+:root[data-theme="spring"] .hero .savings-kicker,
+:root[data-theme="spring"] .hero .savings-value,
+:root[data-theme="spring"] .hero .savings-line,
+:root[data-theme="summer"] .hero .kicker,
+:root[data-theme="summer"] .hero .screen-kicker,
+:root[data-theme="summer"] .hero .hero-count,
+:root[data-theme="summer"] .hero h2,
+:root[data-theme="summer"] .hero .hero-gallons,
+:root[data-theme="summer"] .hero .hero-gallons-unit,
+:root[data-theme="summer"] .hero .hero-trees,
+:root[data-theme="summer"] .hero .lede,
+:root[data-theme="summer"] .hero .hero-carbon,
+:root[data-theme="summer"] .hero .hero-close,
+:root[data-theme="summer"] .hero .icon-button,
+:root[data-theme="summer"] .hero .text-button,
+:root[data-theme="summer"] .hero .savings-kicker,
+:root[data-theme="summer"] .hero .savings-value,
+:root[data-theme="summer"] .hero .savings-line,
+:root[data-theme="fall"] .hero .kicker,
+:root[data-theme="fall"] .hero .screen-kicker,
+:root[data-theme="fall"] .hero .hero-count,
+:root[data-theme="fall"] .hero h2,
+:root[data-theme="fall"] .hero .hero-gallons,
+:root[data-theme="fall"] .hero .hero-gallons-unit,
+:root[data-theme="fall"] .hero .hero-trees,
+:root[data-theme="fall"] .hero .lede,
+:root[data-theme="fall"] .hero .hero-carbon,
+:root[data-theme="fall"] .hero .hero-close,
+:root[data-theme="fall"] .hero .icon-button,
+:root[data-theme="fall"] .hero .text-button,
+:root[data-theme="fall"] .hero .savings-kicker,
+:root[data-theme="fall"] .hero .savings-value,
+:root[data-theme="fall"] .hero .savings-line,
+:root[data-theme="winter"] .hero .kicker,
+:root[data-theme="winter"] .hero .screen-kicker,
+:root[data-theme="winter"] .hero .hero-count,
+:root[data-theme="winter"] .hero h2,
+:root[data-theme="winter"] .hero .hero-gallons,
+:root[data-theme="winter"] .hero .hero-gallons-unit,
+:root[data-theme="winter"] .hero .hero-trees,
+:root[data-theme="winter"] .hero .lede,
+:root[data-theme="winter"] .hero .hero-carbon,
+:root[data-theme="winter"] .hero .hero-close,
+:root[data-theme="winter"] .hero .icon-button,
+:root[data-theme="winter"] .hero .text-button,
+:root[data-theme="winter"] .hero .savings-kicker,
+:root[data-theme="winter"] .hero .savings-value,
+:root[data-theme="winter"] .hero .savings-line {
+  color: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .hero .brand-lockup,
+:root[data-theme="spring"] .hero .brand-lockup span,
+:root[data-theme="summer"] .hero .brand-lockup,
+:root[data-theme="summer"] .hero .brand-lockup span,
+:root[data-theme="fall"] .hero .brand-lockup,
+:root[data-theme="fall"] .hero .brand-lockup span,
+:root[data-theme="winter"] .hero .brand-lockup,
+:root[data-theme="winter"] .hero .brand-lockup span {
+  color: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .hero .brand-lockup svg path:not([stroke]),
+:root[data-theme="summer"] .hero .brand-lockup svg path:not([stroke]),
+:root[data-theme="fall"] .hero .brand-lockup svg path:not([stroke]),
+:root[data-theme="winter"] .hero .brand-lockup svg path:not([stroke]) {
+  fill: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .hero .brand-lockup svg path[stroke],
+:root[data-theme="summer"] .hero .brand-lockup svg path[stroke],
+:root[data-theme="fall"] .hero .brand-lockup svg path[stroke],
+:root[data-theme="winter"] .hero .brand-lockup svg path[stroke] {
+  stroke: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .btn-primary,
+:root[data-theme="spring"] .recap-next,
+:root[data-theme="spring"] .together-chip.is-active,
+:root[data-theme="spring"] .together-encourage.is-on,
+:root[data-theme="spring"] .together-send,
+:root[data-theme="spring"] .preset[aria-pressed="true"],
+:root[data-theme="summer"] .btn-primary,
+:root[data-theme="summer"] .recap-next,
+:root[data-theme="summer"] .together-chip.is-active,
+:root[data-theme="summer"] .together-encourage.is-on,
+:root[data-theme="summer"] .together-send,
+:root[data-theme="summer"] .preset[aria-pressed="true"],
+:root[data-theme="fall"] .btn-primary,
+:root[data-theme="fall"] .recap-next,
+:root[data-theme="fall"] .together-chip.is-active,
+:root[data-theme="fall"] .together-encourage.is-on,
+:root[data-theme="fall"] .together-send,
+:root[data-theme="fall"] .preset[aria-pressed="true"],
+:root[data-theme="winter"] .btn-primary,
+:root[data-theme="winter"] .recap-next,
+:root[data-theme="winter"] .together-chip.is-active,
+:root[data-theme="winter"] .together-encourage.is-on,
+:root[data-theme="winter"] .together-send,
+:root[data-theme="winter"] .preset[aria-pressed="true"] {
+  background: var(--theme-header);
+  color: var(--theme-on-header);
+}
+
+:root[data-theme="spring"] .month-review-art,
+:root[data-theme="spring"] .month-review-action,
+:root[data-theme="summer"] .month-review-art,
+:root[data-theme="summer"] .month-review-action,
+:root[data-theme="fall"] .month-review-art,
+:root[data-theme="fall"] .month-review-action,
+:root[data-theme="winter"] .month-review-art,
+:root[data-theme="winter"] .month-review-action {
+  background: var(--page);
+  color: var(--forest);
+}
+
+/* The Spring hero stays pale. Dusty rose is reserved for highlighted controls, with dark text because white is below AA there. */
+:root[data-theme="spring"] .hero {
+  background: var(--spring-header);
+  color: var(--forest);
+}
+
+:root[data-theme="spring"] .hero .kicker,
+:root[data-theme="spring"] .hero .screen-kicker,
+:root[data-theme="spring"] .hero .lede,
+:root[data-theme="spring"] .hero .hero-carbon,
+:root[data-theme="spring"] .hero .hero-close,
+:root[data-theme="spring"] .hero .savings-kicker,
+:root[data-theme="spring"] .hero .savings-line {
+  color: var(--forest-soft);
+}
+
+:root[data-theme="spring"] .hero .hero-count,
+:root[data-theme="spring"] .hero h2,
+:root[data-theme="spring"] .hero .hero-gallons,
+:root[data-theme="spring"] .hero .hero-gallons-unit,
+:root[data-theme="spring"] .hero .hero-trees,
+:root[data-theme="spring"] .hero .icon-button,
+:root[data-theme="spring"] .hero .text-button,
+:root[data-theme="spring"] .hero .savings-value,
+:root[data-theme="spring"] .hero .brand-lockup,
+:root[data-theme="spring"] .hero .brand-lockup span {
+  color: var(--forest);
+}
+
+:root[data-theme="spring"] .hero .brand-lockup svg path:not([stroke]) {
+  fill: var(--forest);
+}
+
+:root[data-theme="spring"] .us-compare-fill.is-yours {
+  background: var(--green);
+}
+
+/* Selected try buttons stay a step deeper than the shared rose. Text color comes from --theme-on-header. */
+:root[data-theme="spring"] .cc-try.is-on,
+:root[data-theme="spring"] .rec-add.is-added {
+  background: var(--spring-button-on);
+}
+
+:root[data-theme="spring"] .hero .brand-lockup svg path[stroke] {
+  stroke: var(--spring-header);
 }

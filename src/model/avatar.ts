@@ -4,14 +4,22 @@ export const characters = [
   { id: "curls", label: "Curls" },
   { id: "waves", label: "Waves" },
   { id: "ponytail", label: "Ponytail" },
-  { id: "braids", label: "Braids" },
   { id: "bun", label: "Bun" },
   { id: "curly-glasses", label: "Curly glasses" },
   { id: "side-part", label: "Side part" },
   { id: "short-curls", label: "Short curls" },
-  { id: "sweater", label: "Sweater" },
+  { id: "buzz", label: "Buzz cut" },
   { id: "hoodie", label: "Hoodie" },
   { id: "cap", label: "Cap" },
+] as const;
+
+export const hairColors = [
+  { id: "soft-black", label: "Soft Black", value: "#292522" },
+  { id: "espresso", label: "Espresso", value: "#3E2B23" },
+  { id: "chestnut", label: "Chestnut", value: "#79503B" },
+  { id: "auburn", label: "Auburn", value: "#A35E43" },
+  { id: "golden-blonde", label: "Golden Blonde", value: "#C49B58" },
+  { id: "silver", label: "Silver", value: "#B5B4AF" },
 ] as const;
 
 export const clothingColors = [
@@ -36,11 +44,13 @@ export const backgroundColors = [
 ] as const;
 
 export type CharacterId = (typeof characters)[number]["id"];
+export type HairColorId = (typeof hairColors)[number]["id"];
 export type ClothingColorId = (typeof clothingColors)[number]["id"];
 export type BackgroundColorId = (typeof backgroundColors)[number]["id"];
 
 export type AvatarConfig = {
   character: CharacterId;
+  hairColor?: HairColorId;
   background?: BackgroundColorId;
   clothing?: ClothingColorId;
 };
@@ -56,14 +66,15 @@ const legacyCharacter: Record<string, CharacterId> = {
   "curly-long": "curls",
   afro: "curls",
   ponytail: "ponytail",
-  braids: "braids",
+  braids: "ponytail",
   bun: "bun",
   "side-part": "side-part",
   quiff: "side-part",
   "crew-cut": "side-part",
   undercut: "side-part",
   "middle-part-short": "side-part",
-  "buzz-cut": "side-part",
+  "buzz-cut": "buzz",
+  sweater: "buzz",
   curly: "short-curls",
   "textured-short": "short-curls",
   bald: "cap",
@@ -81,8 +92,10 @@ export function parseAvatar(value: unknown): AvatarConfig {
   // Older hair-only records keep their original illustration. Colors apply only
   // after a portrait has been saved with an explicit character id.
   if (typeof raw.character === "string") {
+    const hairColor = colorId(hairColors, raw.hairColor);
     const background = colorId(backgroundColors, raw.background);
     const clothing = colorId(clothingColors, raw.clothing);
+    if (hairColor) avatar.hairColor = hairColor;
     if (background) avatar.background = background;
     if (clothing) avatar.clothing = clothing;
   }
@@ -90,7 +103,11 @@ export function parseAvatar(value: unknown): AvatarConfig {
 }
 
 export function sameAvatar(a: AvatarConfig, b: AvatarConfig) {
-  return a.character === b.character && a.background === b.background && a.clothing === b.clothing;
+  return a.character === b.character && a.hairColor === b.hairColor && a.background === b.background && a.clothing === b.clothing;
+}
+
+export function hairFill(id: HairColorId) {
+  return hairColors.find((item) => item.id === id)?.value ?? "#3E2B23";
 }
 
 export function clothingFill(id: ClothingColorId) {

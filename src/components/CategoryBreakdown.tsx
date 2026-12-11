@@ -27,7 +27,7 @@ export function CategoryBreakdown({ title, footprint, before }: Props) {
 
 function PotentialBars({ title, footprint, before }: { title: string; footprint: Footprint; before: Footprint }) {
   return (
-    <section className="breakdown">
+    <section className="breakdown potential-savings">
       <h3>{title}</h3>
       <div className="breakdown-list">
         {categories.map((category) => {
