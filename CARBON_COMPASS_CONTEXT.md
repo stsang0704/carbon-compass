@@ -1,656 +1,415 @@
 # Carbon Compass — project handoff
 
-Last reviewed against the working tree on 9 December 2026. `origin/main` and local `main` are both commit `972d7af` (“Update habit tracking, recap and Explore calculations”) on `https://github.com/stsang0704/carbon-compass`. That commit includes habit tracking, Update My Habits, and Your Month in Review. Still uncommitted on top of it: the My Impact graph wording (“estimated carbon footprint”), Display preferences (Light, Warm Dim, System default), the approved illustrated-avatar editor, and this file. If this file and the code disagree, trust the code and update this file.
+Last reviewed against the working tree on 11 December 2026. If this file and the code disagree, trust the code and update this file.
 
-This document describes what is actually implemented. Planned work, leftover files, and unconfirmed Supabase setup are labeled as such.
+Do not commit, push, merge, or deploy unless the user asks. Do not change `calculate()`. Do not delete unused files unless the user asks. Do not execute SQL or change the live Supabase database unless the user asks. Do not put the Supabase service-role key in the frontend, in git, or in this file. `.env.local` is gitignored and holds the project URL and the public anon key. Do not print those values.
 
-Do not commit, push, or deploy unless the user asks. Do not change `calculate()` unless the user asks. Do not delete unused files unless the user asks. Do not execute SQL or change the live Supabase database unless the user asks. Do not put the Supabase service-role key in the frontend, in git, or in this file. `.env.local` is gitignored and holds the project URL and the public publishable key. Do not print those values. Do not finish a survey, save a habit update, toggle **Try this change** / **Try it too**, or log out during a visual check. Those actions write or clear `localStorage` key `carbon-compass-profile`. Logging out clears that device cache only after a successful footprint save.
+Do not finish a survey, save a habit update, toggle **Try this change** / **Try it too**, click **Save avatar** or **Save name**, or log out during a visual check. Those actions write `localStorage` key `carbon-compass-profile` or the account. Theme choices use `carbon-compass-appearance` and are separate from the profile. Do not switch the user’s saved theme unless they ask. Do not start a second Vite process if `http://localhost:5173/` is already running.
 
 ---
 
 ## 1. Project overview
 
-**Purpose:** Help people who care about climate change, and who do not know where to start, see the scale of an ordinary lifestyle and choose a few changes they can actually picture doing.
+**Purpose:** Help people who care about climate change, and who do not know where to start, see the scale of an ordinary lifestyle and choose a few changes they can picture doing.
 
 **Audience:** Individuals estimating a typical year of food, travel, home, and clothing. This is not a full carbon audit, a utility-bill tool, a corporate inventory, or a competitive score.
 
-**Design philosophy:** Approachable and encouraging. Progress over perfection. Language should invite action without guilt, judgment, warning colors, or competition. The visual system is warm and soft: warm ivory pages, mint headers, white rounded cards, illustrated scenes, and Lucide category icons. Data should carry the story. Long methodology stays in Explore details and the sources page.
+**Design philosophy:** Warm, soft, and encouraging. Progress over perfection. Invite action without guilt, judgment, warning colors, competition, or leaderboards. Use Lucide icons in the interface. Emoji remains only in unused legacy components. Data should carry the story. Long methodology stays in Explore details and the sources page.
 
-**Core experience:** Understand an estimated annual footprint, try achievable lifestyle changes, and reflect on how that estimated year moves over time. Collective impact is the Together page: shared stories plus a clearly labeled sample total. A person’s own footprint changes only when their reported lifestyle answers change.
+**Three different numbers. Do not mix them up:**
+
+| Idea | What it is | Where it appears |
+|---|---|---|
+| Personal impact | The estimated annual footprint of the lifestyle the person has actually reported. It changes only when survey or habit answers change. | My Impact, the footprint graph, habit-save copy |
+| Potential savings | What the original survey might drop **if** selected Explore actions were adopted. It is not completed progress and must not be labeled as carbon already saved. | Explore cards and **Your Potential Savings** |
+| Collective impact | The sum of opted-in estimated savings, from each person’s original survey to their latest check-in. It is not a sum of private footprints, and it is not the sample stories. | Community, **Our impact together**. Hidden until `collective_impact.sql` is applied and at least 5 people have opted in. |
 
 **Course context:** RISD CTC 3000. Phone-first React web app. Workspace path is the OneDrive folder `2026-2027/CTC 3000/Carbon Compass`.
 
 **Signed-in path:**
 
-- Logged out: illustrated **Grow Your Impact** welcome (`Welcome.tsx`). **Get Started** opens account creation. **Sign In** opens login. Back from either returns to that welcome.
-- Signed in with no footprint: the 8-question survey starts immediately. Question 1 has no back button.
-- Signed in with a footprint: the shell opens on **Together**.
-- Log out saves the footprint, signs out locally, clears the device cache, and returns to the welcome.
+- Logged out: illustrated **Grow Your Impact** welcome (`Welcome.tsx`). Subtitle **Small changes. Collective impact.**
+- Signed in with no footprint: the 8-question survey starts immediately.
+- Signed in with a footprint: the shell opens on **Community**. The internal destination id is still `"together"`. Do not rename that id, the `Together.tsx` file, database tables, or storage buckets just to match the label.
+- The top-right avatar opens **Your profile**, not Settings. A bell beside it opens **Notifications**. **Account settings** is a button on that profile.
 
 ---
 
-## 2. Current implementation
+## 2. Stack and structure
 
-Status words used below: **implemented** means it is in the running app; **partial** means the client exists but live Supabase setup or a product limit remains; **not built** means it is absent.
-
-### Welcome, accounts, and the first assessment — implemented, with partial story storage
-
-- `Welcome.tsx` is the logged-out screen. Headline **Grow Your Impact.** Subtitle **Small changes. Collective impact.** The landscape is an inline SVG: hills, sun, a small house, bushes, and a bicycle. There are no corner leaves, people, food, bottles, or clothing drawings.
-- The logo is `BrandLockup` / `LogoLeaf` in `src/components/Illustrations.tsx`. Two solid overlapping leaves. Do not redesign it. `public/favicon.svg` is a separate compass mark.
-- `AuthGate.tsx` is login, sign-up, forgot password, and check-email. Sign up asks for display name, email, and a password of at least 6 characters. A recovery link opens `ResetPassword`. **Create account** currently shows the raw browser error **Failed to fetch**. See Known issues. Do not treat that string as a validation message.
-- Auth uses `@supabase/supabase-js` (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`). The shell is not mounted until a session exists.
-- `Account.tsx` opens from the round button at the top right. It shows a **Choose avatar** row with the current portrait, name and email, display-name edit, **Preferences / Display**, **Where the numbers come from**, and **Log out**.
-- **Display** (**implemented in the working tree, not committed**): under **Preferences** on Settings. Choices are **Light**, **Warm Dim**, and **System default**. Light and Warm Dim each show a small fixed preview of that theme. System default has no preview; its hint is “Follows this device's light or dark appearance.” Choosing one applies immediately. There is no Save button for appearance. The choice is `localStorage` key `carbon-compass-appearance` (`light`, `dim`, or `system`). It is separate from `carbon-compass-profile`, so logout does not clear it. A missing or unknown value stays Light. System default follows `prefers-color-scheme`: dark resolves to Warm Dim, light resolves to Light. `index.html` sets `data-appearance` and `data-theme` before paint. `src/state/appearance.ts` applies the same choice again and listens for system changes. The resolved theme is `data-theme="light"` or `data-theme="dim"` on the document element. Warm Dim keeps the mint and forest identity on warm dark surfaces: page `#1c1814`, cards `#2c2721`, text `#f6f1e7`, secondary text `#d8cec1`, header and primary buttons `#146b4e`. Body text in Warm Dim is intended to meet WCAG AA. The Light theme colors stay as they are, including white header text on `#71c39e`. In Warm Dim, `meta[name=theme-color]` is `#146b4e`. In Light it returns to the manifest color `#53AB8B`. The manifest itself is unchanged.
-- Illustrated avatar selection (**experiment on `avatar-color-experiment`, not merged**): Settings offers **Choose avatar**. The screen is a three-column grid of 12 portraits (the braids portrait is removed; the cream-sweater portrait is now a buzz cut with a beard). A hair, clothing, or background choice applies to the preview and every thumbnail at once and stays applied while switching portraits. Hair uses a per-portrait mask so the style, shading, eyebrows, glasses, and earrings stay put; the buzz-cut beard follows the hair color. Clothing uses a garment mask so shading, collars, skin, and the cap stay put. Original restores that color. Hair colors are soft black, espresso, chestnut, auburn, golden blonde, and silver. Palettes are unchanged. Portraits use the framed cutout on the original circle color until a background is chosen. The circle crops that artwork from the top so the existing clothing meets the bottom edge; the illustration files are not repainted. Older hair-only records stay on their original portrait colors. A saved `sweater` id opens the buzz-cut portrait. It is stored as one `footprint.avatar` with `character` plus optional `hairColor`, `background`, and `clothing`. No new SQL.
-- Log out calls `supabase.auth.signOut({ scope: "local" })`. It does not delete the auth user. If the footprint save fails, the person stays signed in. After success, `clearProfile()` removes `carbon-compass-profile`.
-- Switching user ids clears the device cache before the next account loads.
-- Env names only: `VITE_SUPABASE_URL` (project origin, no `/rest/v1/`) and `VITE_SUPABASE_ANON_KEY`. `.env.example` lists them. No extra env var is required for avatars or stories.
-
-`Baseline.tsx` is the 8-question survey. `editing: false` is onboarding. Done **replaces** the whole profile, including later habit updates, and opens My Impact. `editing: true` is **Edit My Footprint**. Back returns to My Impact. Done replaces `baseline`, recomputes overrides from the still-selected actions, and **keeps** habit snapshots, `history`, and `selectedRecIds`. There is no Start over control.
-
-Survey questions, in order:
-
-1. Diet mix (plants / chicken-pork / fish / beef-lamb) — must sum to 100%
-2. Food waste (rarely / sometimes / often)
-3. Miles driven per week (optional number)
-4. Round-trip flights per year (optional number)
-5. Home size: Apartment, Small house, Larger house, or Other + custom text
-6. Winter temperature (C or F)
-7. New clothing items per season
-8. Online orders per month
-
-Not asked, but still on `Answers` because the model and some recommendations need them:
-
-- `heatSource` — defaults to `"gas"`; `"unknown"` also maps to gas
-- `showerMinutes` — null uses the EPA-typical 8 minutes
-- `insulationFactor` — 1 until an insulation recommendation is applied to the **scenario**, not to a habit snapshot
-- `secondhandShare` — 0 until a secondhand recommendation is applied to the scenario
-
-Blank numeric fields use typical U.S. defaults from `assumptions` in `src/data/factors.ts`: 100 miles/week, 2 flights/year, 66°F, 6 new clothes/season, 4 orders/month.
-
-### Emissions calculation — implemented
-
-`calculate(answers)` in `src/model/calculate.ts` is the only source of lifestyle kilograms. Carbon is the primary on-screen metric. Water and energy are still computed and can appear inside source sections. Equivalences are calculate-then-map. Never invent a kilogram to make a nicer tree, gallon, or mile headline. Factors, units, and the difference between an estimated year, a change in that estimate, and a potential reduction are in section 5.
-
-### Personalized recommendations — implemented
-
-18 actions in `src/data/recommendations.ts`. Explore has no separate For You pane. A category lists actions that still apply, split into **Small changes** (`depth === "ease"`) and **Bigger changes** (`depth === "further"`). **Try this change** adds the id to `selectedRecIds` and stores overrides. The button then reads **Added to my changes**. It does not change `baseline`, habit snapshots, or the footprint graph.
-
-On Explore, `RecommendationCard` hides the difficulty pill and the category label and shows the share tag and the kg figure as two stacked pills. **Details** opens How to start, Why it helps, the recommendation note, “Overlapping cuts are counted once.”, and **How was this calculated?** That link opens the methodology page at the matching section (`methodSectionFor`).
-
-### Together — implemented client, partial live community
-
-`Together.tsx` is one page. Hero **Better together.** Lede **Small changes, shared journeys.**
-
-1. **Our impact together.** Sample card: **28 Changes tried** and **−1.4 tCO₂e** (`sampleHome.changesTried`, `sampleHome.avoided`), labeled **Sample**. This is not a `calculate()` result and it is not a sum of members’ footprints.
-2. **What others are trying.** Friends shows illustrated sample cards (Alex, Jamie, Maya, Lina) and “Sample stories.” Community shows real `community_stories` when that table exists, then six local sample posts, then older sample cards, labeled **Sample**.
-3. A vertical feed. No carousel and no pagination dots. It scrolls inside `.view-pane`.
-4. **Share a change** when a session exists. Title required, max 80 characters. Caption max 280. Category required. One optional photo. Publishing does not require a photo.
-
-Story cards have likes, comments, and **Try it too**. Hearts on counted sample cards are local React state and do not persist. **Try it too** calls `toggleRec` and does not move the footprint graph. Real stories use the signed-in author’s illustrated avatar when that person wrote the card; otherwise a letter. Sample cards keep their own portraits. A story photo sits below the title, `object-fit: contain`, max-height 360px. No photo keeps `SceneArt`.
-
-The six local Community samples are files in `public/sample-stories/`, not Supabase rows. Do not insert those ids. Demo comments live in `samplePosts` and are labeled Demo. Member comments on those ids fail the `story_comments` foreign key on purpose.
-
-Comments use `StoryCommentsSheet` and `src/state/storyComments.ts`. Real photo sharing needs `supabase/story_photos.sql`: table `community_stories`, private bucket `story-photos` (5 MB, jpeg/png/webp), and narrow insert/delete policies on `sample_stories`. Story signed URLs last one hour. **Do not re-run `supabase/story_comments.sql` after `story_photos.sql`.** The older script treats the new write policies as unsafe and rolls its own transaction back.
-
-`sampleCircle` in `src/data/together.ts` is not mounted. Category tiles were removed from Together. Explore still has categories.
-
-### Explore — implemented
-
-One page, `Explore.tsx`. Kicker **Explore.** Back label **My Footprint** returns to My Impact.
-
-1. **Browse Changes.** Food, Travel, Home, Clothing. Opening a row lists Small changes and Bigger changes. There is no unsaved amount trial.
-2. **Your Changes.** Empty copy: “Nothing selected yet. Try a change above to see the potential savings.” With selections: removable rows, a potential figure from `calculate(baseline)` minus `calculate(scenario)`, a miles or trees equivalence, and **Your Potential Savings** bars.
-3. **Where the numbers come from** opens the My Impact disclosure through `showSources()`.
-
-Potential savings are still measured against the **original survey** (`baseline`), not against the latest habit update. That is a real difference from My Impact’s current footprint. See section 5.
-
-### My Impact — implemented in the working tree
-
-One page, `Compass.tsx`. On-screen kicker **My Footprint**, heading **Your Impact**.
-
-Order:
-
-1. Green header.
-2. **U.S. comparison** for the latest lifestyle estimate (`latestAnswers`: newest habit snapshot, otherwise the original survey).
-3. **Your Footprint Over Time.** No Monthly / Annual / Total toggle. Two or more assessments draw `ProgressChart`. The axis label is **Estimated carbon footprint**. One assessment shows **One estimate so far.** The caption says each point shows the estimated carbon footprint at that time. Under the chart: percent change from the first assessment, plus starting and current values in tonnes CO₂e per year. The summary sentence says “estimated carbon footprint,” including when it is lower, higher, or the same as when the person started.
-4. **Your Month in Review**, then **Update My Habits**.
-5. **By category** for that same latest estimated year. Category name is the largest text, then “N% of your footprint” on one line, then the amount, then a thin bar.
-6. Embedded **Where the numbers come from**.
-7. **Edit My Footprint**.
-
-The previous-month comparison card was removed. Selected Explore actions do not move this page.
-
-### Update My Habits — implemented in the working tree
-
-`CheckIn.tsx`, opened from My Impact, outside the shell. The old four-step Monthly Check-in is gone from this screen.
-
-- Food, Travel, Home, and Clothing are separate sections with the existing category icons.
-- One section can be edited alone. **Review all habits** opens every section.
-- Fields start from the latest saved answers. Unopened categories stay as they were.
-- **Save Changes** recalculates with `calculate()` and appends a snapshot only when an answer changed.
-- The result says the estimated annual footprint is now lower or higher. Example: “Your estimated annual footprint is now 0.8 tonnes CO₂e lower.” It does not say the person saved that carbon. The My Impact graph no longer uses the word “annual”; this save sentence still does.
-- An unchanged save adds no snapshot and says so.
-- Back returns to My Impact without saving.
-- A selected Explore action is not copied in as a lifestyle change. New snapshots store empty `selectedRecIds` and empty `reflections`.
-
-### Your Month in Review — implemented in the working tree
-
-Optional. It never opens by itself. **View recap** on My Impact opens `MonthRecap.tsx` as an overlay. The main shell stays mounted and hidden. Close, Back, Continue, and the progress marks move among three chapters. The last chapter can open Explore or close. The review month is the month of the latest habit snapshot, or the original survey month when no snapshot exists. It is not hardcoded. Details are in section 6.
-
-### Profiles, settings, logout — implemented; photos partial
-
-Covered above. Display name and the footprint JSON, including `avatar`, sync through `src/state/accountData.ts`. `src/state/profilePhoto.ts` remains in the repo and is no longer used by the interface. Logout does not delete the auth user.
-
-### Published site and PWA — partial
-
-- PWA registration is implemented in `main.tsx` through `vite-plugin-pwa` (`registerType: "autoUpdate"`). The manifest name is Carbon Compass, short name Compass, `display: "standalone"`, `start_url: "/"`. Theme and background colors in the manifest are `#53AB8B`, which is **not** the in-app header `#71c39e`.
-- There is no `vercel.json`, no GitHub Actions workflow, and no README deployment URL in this workspace. The git remote is `https://github.com/stsang0704/carbon-compass`. `origin/main` contains habit tracking and the recap (`972d7af`). It does not contain the uncommitted graph-wording or Display changes. Do not assume a live URL is serving this working tree.
-
-### Not built
-
-- A Start over / reset-profile control.
-- Survey questions for heat source, showers, electric vehicles, or transit mode.
-- Contrails, utility-bill heating, or a nutrition diary.
-- Adoption tracking that turns a selected Explore action into a completed reduction.
-- Confirmation, from this workspace, that the live Supabase project has `profiles`, `story_comments`, `community_stories`, `story-photos`, or `profile-photos`.
-- A way for other signed-in people to see someone else’s avatar. The illustrated avatar is shown for the signed-in person only, because profile rows stay owner-only.
-- Real friend relationships. Community is shared stories plus samples, not a friend graph.
-- A separate assessments table. History lives inside `profiles.footprint`.
-- Cumulative or calendar-month emissions. The product does not record them, and the graph must not invent them.
-
----
-
-## 3. Latest UX decisions
-
-Verified in `App.tsx`, `AppShell.tsx`, `Compass.tsx`, `CheckIn.tsx`, and `MonthRecap.tsx` on 28 November 2026.
-
-The navigation is three primary destinations. Each is one scrollable page. Inactive destinations stay mounted and use the `hidden` attribute.
-
-| Destination | Icon | Role |
-|---|---|---|
-| Together | Lucide `UsersRound` | Shared stories, sample collective impact, comments, optional photos |
-| Explore | Lucide `Compass` | Recommendations and potential reductions |
-| My Impact | Lucide `ChartColumn` | Latest estimated year, footprint over time, habit updates, optional recap |
-
-`AppShell` still contains swipe, tab, and dot code. It runs only when a destination has more than one label. **No current destination does.** Do not turn these pages back into swipeable panes, and do not restore My Footprint / Explore / Your Impact as the bottom nav, unless the user asks. `Plan.tsx` and `Mix.tsx` still contain those older screens. `App.tsx` does not render them.
-
-Bottom nav is a 3-column grid. Icons are Lucide outlines, size 22, stroke 1.75, `absoluteStrokeWidth`. The active tab is a soft mint pill. The account button is a 40px circle at the top right.
-
-### My Impact direction — implemented
-
-| Decision | In the working tree? |
-|---|---|
-| Remove the Monthly / Annual / Total toggle | Yes. Those buttons and the “not available” empty states are gone. |
-| One graph, **Your Footprint Over Time** | Yes. |
-| Each point is the estimated carbon footprint for the lifestyle saved at that time | Yes. The caption says each point shows the estimated carbon footprint at that time. Older snapshots without a timestamp are labeled with the month. New saves use the real date. |
-| Replace mandatory Monthly Check-in with **Update My Habits** | Yes. There is no wait-until-next-month gate. |
-| Edit one category without repeating the whole survey | Yes. Other categories keep their latest answers. |
-| Prepopulate the latest answers | Yes. `latestAnswers`. |
-| Recalculate after a meaningful save | Yes. `calculate(answers)` only. |
-| Keep earlier snapshots | Yes. `appendAssessment` adds a row. It does not replace an older month. |
-| Skip a save when nothing changed | Yes. |
-| Your Month in Review stays optional and encouraging | Yes. It opens only from **View recap**. |
-
-Other paths that are still true:
-
-- Check-in back and done open My Impact.
-- `showSources()` opens My Impact with the disclosure expanded.
-- `openMethod(focus)` opens `Methodology` and hides `.app-frame` without unmounting the shell.
-- A new survey opens My Impact. Edit My Footprint returns to My Impact.
-- Together **Try it too** calls `toggleRec` and does not navigate.
-- The recap’s Explore button closes the recap and opens Explore.
-
----
-
-## 4. Important design requirements
-
-Single stylesheet: `src/styles.css`. Fonts, loaded in `main.tsx`: **Fraunces Variable** for large numbers and some headings (`--serif`), **Source Sans 3 Variable** for UI (`--sans`).
-
-The requested look is warmer, friendlier, and softer. Do not revert to the 23 October palette (off-white page `#F8FBF6`, forest-only hero `#327C62`, mint heroes with Deep Forest text and decorative circles) unless the user asks.
-
-### Brand tokens (`:root`)
-
-```css
---green: #4fc59b;        /* Fresh Mint — sliders. Not the page header. */
---green-deep: #146b4e;   /* focus, active nav icon, progress line */
---forest: #173e38;       /* primary text and primary buttons */
---forest-soft: #3e5c55;  /* secondary text and inactive nav */
---page: #faf7f0;         /* Warm Ivory — page and bottom nav */
---card: #ffffff;
---cream: #ffffff;        /* token name is historical; cards are white */
---shadow: 0 8px 24px rgba(88, 64, 36, 0.08);
---mint: #dff5e6;         /* pale green — secondary buttons, active nav pill, Easy badge */
---lime: #c9ea83;         /* Hard difficulty badge */
---water: #5d8f9a;        /* metric color, not a category */
---energy: #c4924a;       /* metric color */
-```
-
-These tokens are the **Light** theme, which is the default. Header fill in Light is the literal `#71c39e` on `.hero`, not a token. It applies to every `PhoneShell` hero: auth, settings, survey, Update My Habits, My Impact, Explore, Together, and methodology. The welcome screen does **not** use `PhoneShell`. In Light it is ivory, with forest text. Warm Dim overrides these surfaces only when `data-theme="dim"`. Do not delete the Light values.
-
-- Header radius `0 0 36px 36px`. No decorative circles (`.hero::before` and `.hero::after` set `content: none`).
-- Titles on those headers are white. The user kept that even though white on `#71c39e` is below the usual contrast guideline. Do not darken it unless they ask.
-- The lockup on `.hero .brand-lockup` is white, including both leaves. The vein stroke is `#71c39e`.
-- The same lockup outside `.hero` is wordmark `#223834`, leaves `#53745e` and `#799578`, vein `#fdf9f2`.
-- Primary buttons: Deep Forest, white text, radius `999px`.
-- Secondary buttons and the active nav pill: pale green, Deep Forest text.
-- Welcome **Sign In**: transparent, 1.5px forest border.
-- Page background Warm Ivory. Content cards white. Shared card radius about 24px. Stage padding 22px. Stage gap 18px.
-- U.S. comparison: the person’s bar is `#71c39e`, the typical-year bar is `#d5cec2`.
-- Explore pills (`.rec-share-tag`): 12px, weight 650, padding 3px 10px, radius 999px, background `#f3efe6`.
-- Habit sections (`.habit-folder`) are white rounded rows with the category glyph. Update My Habits uses the same category colors as the rest of the app.
-- Recap chapters use ivory, mint, cream, and forest. Large figures use Fraunces. Body copy is one short sentence per chapter.
-
-### Difficulty badges
-
-Still defined. Explore hides them.
-
-| Label | Look |
-|---|---|
-| Easy | `--mint` `#dff5e6`, no border |
-| Moderate | `#d7e6df` with a 1px inset `#146b4e` outline |
-| Hard | `--lime` `#c9ea83`, no border |
-
-Do not swap Hard and Moderate.
-
-### Category color and icons
-
-Lifestyle colors used outside the My Impact share cards:
-
-| Category | Code id | Color | Pale circle |
-|---|---|---|---|
-| Food | `food` | `#3f8f6b` | `#e8f3ea` |
-| Travel | `travel` | `#9575b8` | `#f0eaf6` |
-| Home | `home` | `#a77b58` | `#e4eef0` |
-| Clothing | `stuff` | `#c76d70` | `#f8eeee` |
-
-My Impact **By category** cards only (`.breakdown-share-*`):
-
-| Category | Card | Icon circle | Accent |
-|---|---|---|---|
-| Travel | `#f0eaf9` | `#e2d8f1` | `#9673bc` |
-| Food | `#e6f4e9` | `#d4ebdc` | `#32966b` |
-| Home | `#fff1d6` | `#f6e3b4` | `#e99a16` |
-| Clothing | `#fce8e8` | `#f6d6d6` | `#e96363` |
-
-Share-card circles are 64×64 with a 36×36 Lucide icon. Do not enlarge them. `CategoryGlyph` in `CategoryBreakdown.tsx` is the shared icon: Travel `Car`, Food `Leaf`, Home `House`, Clothing `Shirt`. Use these everywhere a category is shown. Emoji remains only in unused `ImpactTrio.tsx` and `MetricStrips.tsx`.
-
-Diet-mix swatches in `src/data/diet.ts` are a separate set. They are not the lifestyle category palette.
-
-### Charts
-
-- **Share bars** (By category): one accent-colored segment. Width matches the rounded percent. A zero total yields 0%.
-- **Potential bars** (Explore, when something is selected): colored remaining footprint and grey `#b7b1a6` reduction. All four categories are shown.
-- **Progress chart:** line `#146b4e`, later-point dots `#4fc59b`, first-point dots `#8eaea0`. Y-axis is estimated annual tonnes. Not a category chart.
-- Recap chapter 1 uses two vertical bars for the earlier and latest estimated year. Chapter 3 uses a stacked share bar of the latest year.
-
-### Layout
-
-- Mobile-first. At viewport ≥ 480px the app is a rounded 393px phone on the Warm Ivory page. Below 480px it is full width.
-- Inside the shell, `#root` does not scroll. Each `.view-pane` does.
-- The methodology page sets `#root:has(.method-page)` to `overflow-y: auto` because the hidden shell is still in the DOM.
-- The recap overlay is a sibling of `.app-frame`. It fills the phone and scrolls its own body. Do not set `#root` to `overflow: auto` for the recap.
-- Illustrations and the logo are inline SVG. Do not replace them with stock photography.
-- Copy should be short, human, and nonjudgmental. Dates, names, and figures come from saved data. Do not hardcode a review month or a sample footprint on My Impact.
-- `.app-frame` must stay `flex: 1; min-height: 0; display: flex; flex-direction: column`, and `.app-frame > .app-shell` must stay `flex: 1; min-height: 0; height: auto`.
-- `.app-frame[hidden]` must stay `display: none !important`. Otherwise the shell grows and the bottom nav leaves the phone.
-- Closed methodology sections must stay `display: none` on `.method-section:not([open]) > :not(summary)`.
-
----
-
-## 5. Calculation rules
-
-### Four different ideas
-
-| Idea | What it is | Where it appears | What it is not |
-|---|---|---|---|
-| Estimated annual footprint | `calculate(answers)` for one saved lifestyle | Graph points, U.S. comparison, By category, Update My Habits | Emissions produced during a month, and not a verified audit |
-| Change in that estimate | Later `calculate` minus earlier `calculate` | Graph summary, save confirmation, recap chapter 1 | Carbon already avoided or emitted |
-| Potential reduction | `calculate(baseline)` minus `calculate(scenario)` for selected recommendations | Explore cards and Your Changes | The person’s current footprint |
-| Sample collective figure | The constant `−1.4 tCO₂e` | Together, labeled Sample | A sum of user footprints |
-
-Rules that the code follows:
-
-- Each assessment estimates a full year from the answers saved at that time.
-- Historical annual estimates are not added together. There is no cumulative series.
-- A snapshot’s `month` is when it was saved. It is not that calendar month’s emissions.
-- A lower estimate is described as “now … lower,” not “you saved.”
-- **Try this change** and **Try it too** write `selectedRecIds` and scenario overrides. They do not change `baseline` or `checkIns`, so they do not move the graph or By category.
-- Update My Habits starts from the full latest answer set. Editing one category leaves the others in that draft. Save writes the whole answer object, so untouched categories are preserved.
-- `appendAssessment` adds a snapshot only when `sameAnswers` says something changed. An identical save does not create a duplicate.
-- A one-time Explore action is not written into the lifestyle answers.
-- Together does not sum member footprints, so it does not double-count them. The sample total is independent of `calculate()`.
-- Missing community counts are omitted. The recap does not invent posts, comments, habits, or reductions. Blank survey numbers do use the published typical defaults inside `calculate()`; that assumption is disclosed in sources, not treated as a measured activity log.
-
-### What `calculate(answers)` includes
-
-Eight lines, then totals and `byCategory`. Carbon is kg CO₂e per year.
-
-| Line | Inputs | Model, simplified |
-|---|---|---|
-| Diet | `dietShare` | 21 meals/week × 52 × 0.1 kg. Factors per kg: beef/lamb 99.48, poultry 9.87, pork 12.31, fish 13.63, plants 0.53. Chicken/pork is a mix of poultry and pork. |
-| Food waste | `foodWaste` | Extra share of the diet line: rarely 5%, sometimes 15%, often 30% |
-| Driving | `milesPerWeek` | weekly × 52 × **0.393 kg CO₂e/mile** |
-| Flights | `flightsPerYear` | trips × 2,000 passenger-miles × the EPA flight factor in `published`. Contrails are excluded. |
-| Heating | `homeType`, `winterTempF`, `heatSource`, `insulationFactor` | Assumed load: apartment 4,500 / small house 11,000 / larger house 18,000 kWh. Insulation factor multiplies it. 3% per °F away from 66°F. Gas versus resistance or heat pump. The degree adjustment is not capped. |
-| Showers | `showerMinutes`, `heatSource` | 8 minutes when null, 2.1 gal/min, 0.67 showers/day, water heated 70°F |
-| Clothes | `clothesPerSeason`, `secondhandShare` | items × 4 seasons × 0.4 kg, half cotton / half polyester. Secondhand share drops the fiber. |
-| Orders | `ordersPerMonth` | count × 12 × 1.075 kg CO₂e per parcel. The product inside the box is not included. |
-
-Home **Other** text is classified in `src/data/home.ts`. Unrecognized text still lands on one of the three heating loads.
-
-Published factors live in `src/data/factors.ts` (`published` and `assumptions`). Display formatting lives in `src/model/format.ts`. Do not copy 0.393 or 8.89 into a component. Read `published.vehicleKgCo2ePerMile` and `published.gasolineKgCo2PerGallon`.
-
-### Rounding and units
-
-- `formatCarbon`: at least 1,000 kg becomes tonnes. 10 t or more is an integer. Under 10 t keeps one decimal. Under 1,000 kg is a rounded kilogram.
-- The habit-save sentence spells “tonnes” when the unit is `t`, and “kg” otherwise. Example shape: “Your estimated annual footprint is now 0.8 tonnes CO₂e lower.”
-- `describePercent`: null when the starting kg is not above zero. Absolute change under 0.05% displays as no change. 10% or more is an integer. Smaller changes keep one decimal. The word is “decrease” or “increase.”
-- Category share is `round(category / total × 100)`, clamped to 0–100, and 0 when the total is not positive.
-- Trees appear only when a **potential** saving is at least 60 kg (one urban tree). Smaller potential savings use miles of driving avoided. That threshold is for Explore, not for the footprint graph.
-- The typical lifestyle year used in comparisons is `calculate(starterAnswers)`, about 6.9 t. The EPA inventory per person, about 19 t, stays in sources. They are not interchangeable.
-
-### Potential reductions versus the tracked footprint
-
-`recommendationSavedKg(baseline, rec)` applies one recommendation to the **original survey**. The combined Your Changes figure is `calculate(baseline) − calculate(scenario)`. Overlapping levers are not added twice in that combined total. An isolated card and the stacked total can disagree. Do not “fix” that by summing the cards.
-
-`applyRecommendations` runs in catalog order. A further thermostat drop replaces the slight one. One-fewer clothes drops repair. Repair will not cut a second item if clothes are already below the survey baseline.
-
-`personalizedRecommendations` still exists and is used by the recap to pick one next step. The live Explore page does not use it to build a top-3 list.
-
-### Habit snapshots
-
-```ts
-{
-  month: "YYYY-MM";
-  savedAt?: string;          // ISO time. Absent on assessments saved before dated updates.
-  answers: Answers;
-  carbonKg: number;          // calculate() at save time. The chart recomputes rather than trusting this.
-  selectedRecIds: RecId[];   // empty on a new habit update. Older check-ins may still have a copy.
-  reflections: Partial<Record<RecId, ReflectionChoice>>; // older check-ins only. Never passed to calculate().
-  changedHabitIds?: HabitId[];
-  changedCategories?: Category[];
-}
-```
-
-Storage is the `checkIns` array inside the profile JSON, which is `localStorage` key `carbon-compass-profile` and `profiles.footprint` jsonb. There is no assessments table and no database unique constraint on month. `appendAssessment` allows several snapshots in one month when each has its own `savedAt`. Loading keeps an older month-only snapshot. Two month-only snapshots for the same month still collapse to the last one, because they have no time to tell them apart. New saves always include `savedAt`, so they do not collapse.
-
-`surveyProgress` prepends the original survey, then every snapshot ordered by `savedAt` (or the first instant of `month` when no time was stored). It does not read `history` or selected recommendations.
-
-`history` is still written by `withMonthRecord` as `{ month, scenarioKg }` from the selected-recommendation scenario, one row per month. **The graph does not read it.** Do not plot it.
-
-`finishBaseline` replaces the whole profile, including habit snapshots. `editBaseline` does not.
-
-### Discrepancies to remember
-
-- Explore potential is still relative to the original survey, while My Impact shows the latest lifestyle year. After someone updates habits, an Explore card can describe a reduction from a lifestyle they no longer report.
-- `history.scenarioKg` is easy to confuse with `checkIns`. Only `checkIns` plus `baseline` belong on the graph.
-- Older snapshots have a month and no day. The axis must not invent a day for them.
-- `carbonKg` stored on a snapshot can drift from today’s `calculate()` if factors change. Display uses a fresh `calculate(snapshot.answers)`.
-- `effortMessage` and `FootprintBars.tsx` still exist. Update My Habits does not mount them. The save screen uses `annualChangeSentence`.
-- The PWA manifest color `#53AB8B` does not match the header `#71c39e`.
-- Blank answers become typical defaults inside the model. That is an assumption, not a logged activity.
-- Home’s share-card icon (`#e99a16` on `#f6e3b4`) and white header text on `#71c39e` are below usual contrast guidelines. Both were requested.
-
----
-
-## 6. Your Month in Review
-
-Implemented in `src/model/recap.ts` and `src/screens/MonthRecap.tsx`. Tests are in `src/model/recap.test.ts`.
-
-It is a three-chapter overlay, optional, and closable at any time. Chapters:
-
-1. **Your journey** — “Look how far you've come.” A large percent, then two bars for the earlier and latest estimated annual values, then one sentence. If there is no earlier check-in, the comparison is the original survey and the label is “When you started.” If there is no check-in at all, the chapter says this is the starting point: an estimated year, not one month of emissions. An increase is described as information, not a verdict.
-2. **Your progress** — “Every change tells a story.” Compact cards for lifestyle answers that differ between the earlier answers and the latest snapshot. Each card has a category icon and before → after. Older snapshots can also show a habit the person marked as trying or a regular habit. Those reflections are labeled as what they said, not as a measured saving. A month with no recorded change says nothing new was logged and invites them to review a habit. It does not invent a reduction.
-3. **Keep growing** — “Keep growing your impact.” If a category’s estimated year actually fell, one sentence names the category that moved down the most. The current breakdown is a stacked bar and a four-part legend. One Explore suggestion follows, with a potential yearly figure only “if you try it.” The long how-it-works text stays in Explore. The chapter ends with “Small changes. Collective impact.” and buttons for Explore and Close.
-
-The review month is `latestCheckIn(checkIns).month`, otherwise `baselineMonth`. Community text is included only when this user has a real post or non-deleted comment in that month (`community_stories` and `story_comments`). A failed query omits community rather than claiming zero.
-
-The comparison uses the latest snapshot and the previous snapshot from an earlier month, or the original survey when no earlier snapshot exists. Two updates inside the same month are both on the graph. The recap’s before/after is the net change from the previous estimate to the latest answers, not a separate bar for every intermediate save. A change that was made and then fully reversed does not remain on the card.
-
----
-
-## 7. Technical context
-
-**Stack:** Vite 6 (`package.json` allows `^6.3.5`), React 19, TypeScript with `noUnusedLocals` and `noUnusedParameters`, no router, `lucide-react` ^1.59.0, `@supabase/supabase-js` ^2.119.0, Vitest 3, `vite-plugin-pwa` ^1.0.3. Fonts from `@fontsource-variable/fraunces` and `@fontsource-variable/source-sans-3`. Package name `carbon-compass` 0.1.0.
+Vite 6, React 19, TypeScript (`noUnusedLocals`, `noUnusedParameters`), no router. `lucide-react`, `@supabase/supabase-js`, Vitest, `vite-plugin-pwa`. Fonts: Fraunces Variable for large figures, Source Sans 3 Variable for UI. One stylesheet: `src/styles.css`.
 
 ```bash
-npm run dev      # Vite. Prefer http://localhost:5173/ if it is already running. Do not start a second server. Restart after changing .env.local.
+npm run dev      # Prefer the existing http://localhost:5173/
 npm test         # vitest run
 npm run build    # tsc --noEmit && vite build
-npm run preview  # vite preview
-npm run icons    # scripts/make-icons.mjs
 ```
 
-Run the dev server outside the sandbox so Vite can watch OneDrive writes. The PWA service-worker step in `npm run build` can fail inside a sandbox. That failure is environmental, not a type error. If `npm run dev` fails with `spawn ENOEXEC` from esbuild, `node_modules/@esbuild/darwin-arm64/bin/esbuild` is empty or unusable. Reinstall the `esbuild` package. Do not change application code for that.
-
-There is no React Router. Screen state is in `src/App.tsx`. After a session exists, screen names are `welcome` (transient around logout), `baseline` (`editing` boolean), `app`, `check-in`, and `account`. Logged out, `Welcome` or `AuthGate` replaces those screens. A recovery session shows `ResetPassword` first. A person with no footprint goes straight to `baseline` with `editing: false`.
-
-State:
-
-- Footprint profile: `localStorage` `carbon-compass-profile`, mirrored to `profiles.footprint` while signed in (`src/state/profile.ts`, `src/state/accountData.ts`).
-- Auth session: Supabase, separate from the footprint (`src/state/auth.tsx`).
-- Avatar: optional `avatar` object inside the footprint JSON (`src/model/avatar.ts`) with a `character` id and optional `hairColor`, `background`, and `clothing` colors. A missing avatar is not stored as a default. Rendering falls back to the side-part portrait. Older hair-based objects map onto a character and keep the original illustration colors. Saved `braids` maps to ponytail, and saved `sweater` maps to the buzz-cut portrait. It does not depend on `avatar_path`. No new SQL is required.
-- Appearance: `localStorage` `carbon-compass-appearance`, applied in `src/state/appearance.ts` and an inline script in `index.html`. Not part of the footprint profile.
-- Selected recommendations: `selectedRecIds` and `overrides` on the profile. Hypothetical only.
-- Community: `src/state/communityStories.ts`, `src/state/storyComments.ts`.
-
-### Files
-
-```
+```text
 src/
-  App.tsx                 Screen state, shell, profile sync, recap overlay, methodology overlay
-  main.tsx                React mount, AuthProvider, appearance, fonts, PWA service worker
-  styles.css              All visual styling
-  lib/supabase.ts         Browser client from the two public env vars. Null when they are missing.
-  screens/
-    Welcome.tsx           Logged-out welcome
-    AuthGate.tsx          Log in, sign up, forgot password, new password
-    Account.tsx           Settings
-    AvatarEditor.tsx      Avatar customization screen
-    Baseline.tsx          8-question survey and Edit My Footprint
-    Compass.tsx           My Impact
-    Explore.tsx           Browse Changes and Your Changes
-    Together.tsx          Community feed
-    CheckIn.tsx           Update My Habits
-    MonthRecap.tsx        Optional three-chapter recap
-    Methodology.tsx       Full-page sources
-    Sources.tsx           Embedded disclosure on My Impact
-    Plan.tsx              LEGACY — not routed
-    Mix.tsx               LEGACY — not routed
-    Experiment.tsx        LEGACY — not routed
+  App.tsx                 Screens, Community refresh, profile navigation, recap month
   components/
-    AppShell.tsx          Bottom nav. Swipe, tabs, and dots are dormant.
-    PhoneShell.tsx        Hero and body
-    ProgressChart.tsx     Footprint-over-time line
-    CategoryBreakdown.tsx Share cards, potential bars, CategoryGlyph
-    UsCompareChart.tsx
-    RecommendationCard.tsx
-    HabitControl.tsx
-    DietControl.tsx
-    Illustrations.tsx     Logo and Together scenes. Do not restyle the logo.
-    AvatarPortrait.tsx    Supplied avatar image
-    ProfileMark.tsx       Legacy photo mark. Not used by the current screens.
-    DisplayPreferences.tsx  Settings Display radios and theme previews
-    ShareStorySheet.tsx
+    AppShell.tsx          Bottom nav. Labels: Community, Explore, My Impact. Id "together" stays.
+    PhoneShell.tsx
+    RecapShareSheet.tsx   Share preview. Does not publish until confirmed.
+    recapShareImage.ts    1080×1350 PNG. Spacing lives here, not only in CSS.
+    FriendActions.tsx     Add friend, request, accept, decline, and remove
+    CollectiveImpactCard.tsx  Our impact together: estimated savings and category share.
+    MomentList.tsx        Shared posts on a profile and in My Activity
+    PrivacySettings.tsx   Collective participation
+    ShareStorySheet.tsx   Share a change
     StoryCommentsSheet.tsx
-    SourceSheet.tsx
-    FootprintBars.tsx     Present, not mounted by Update My Habits
-    CompassRose.tsx       LEGACY
-    MetricStrips.tsx      LEGACY
-    ImpactTrio.tsx        LEGACY
-    SavingsBanner.tsx     LEGACY
-  data/
-    factors.ts            Published factors and assumptions
-    habits.ts
-    diet.ts
-    home.ts
-    recommendations.ts    18 actions
-    together.ts           Samples, including the unused sampleCircle
+    AvatarPortrait.tsx    Illustrated portrait. Do not replace with a photo upload.
+    DisplayPreferences.tsx
+    RecommendationCard.tsx
+    CategoryBreakdown.tsx
+    Illustrations.tsx     Logo and sample scenes. Do not redesign the logo.
+    ProfileMark.tsx       Unused
+  screens/
+    Together.tsx          Community page. Everyone and My friends filters.
+    FindFriends.tsx       Search registered people by name or username
+    Friends.tsx           My friends, requests, and sent requests. Not in the bottom nav.
+    Explore.tsx
+    Compass.tsx           My Impact
+    MonthRecap.tsx
+    MemberProfile.tsx     Own profile and another member’s profile
+    MyActivity.tsx        Private. Not a bottom-nav destination.
+    Account.tsx           Settings: edit profile, password, collective participation, themes, logout
+    ChangePassword.tsx    Current password, new password, and confirmation
+    Notifications.tsx     Incoming friend requests. Opened from the header bell.
+    AvatarEditor.tsx
+    CheckIn.tsx           Update My Habits
+    Baseline.tsx
+    Welcome.tsx
+    AuthGate.tsx
   model/
     calculate.ts          Only lifestyle-kg source. Do not edit unless asked.
-    format.ts
-    checkin.ts            Snapshots, append, progress series, annualChangeSentence
-    recap.ts              Month-in-review story
-    progress.ts           Month labels. history upsert is not the footprint graph.
-    compare.ts
-    potentialBar.ts
-    insight.ts
-    types.ts
-    avatar.ts             Avatar options, default, and parser
+    recap.ts              Three-chapter story
+    recapShare.ts         Share card. No monthly kg. No “if you try it” figure.
+    collective.ts         All-time estimated savings from survey to latest check-in
+    username.ts           Username rules and the name people see
+    activityHistory.ts    Months actually saved. snapshotsThrough excludes later lifestyle.
+    avatar.ts             12 characters and color ids
+    checkin.ts
   state/
-    profile.ts
-    auth.tsx
+    profile.ts            localStorage carbon-compass-profile
     accountData.ts
-    profilePhoto.ts       Legacy upload client. Not called by the interface.
-    appearance.ts         Light, Warm Dim, and System default
-    communityStories.ts
+    communityStories.ts   story-photos bucket
+    communityProfiles.ts  Public cards, privacy, activity RPCs, username
+    friendships.ts        Search, requests, and accepted friends
+    signIn.ts             Username or email sign-in. No email lookup in the browser.
+    collectiveImpact.ts   Opt-in sync and collective_savings RPC
     storyComments.ts
+    profilePhoto.ts       Unused. profile-photos bucket only.
+    appearance.ts
+  data/
+    together.ts           Sample stories. sampleHome is unused and must not be shown.
+    recommendations.ts
+    factors.ts
+supabase/
+  profiles.sql
+  story_comments.sql
+  story_comments.test.sql   Rolls back. Not a migration to apply.
+  story_photos.sql
+  profile_photos.sql
+  community_profiles.sql
+  recap_share_delete.sql
+  collective_impact.sql     Not run yet, or rerun if an older draft was applied. User runs it once.
+  friendships.sql           Not run yet. User runs it once after community_profiles.sql.
+  username_auth.sql         Not run yet. User runs it once after friendships.sql.
+  collective_participation.sql  Not run yet. Sets collective participation on for new accounts only.
+  functions/username-login  Not deployed. Username sign-in. See the account section.
 ```
 
-Also: `index.html`, `vite.config.ts`, `scripts/make-icons.mjs`, `public/favicon.svg`, `public/sample-stories/*.jpg`, `supabase/profiles.sql`, `supabase/story_comments.sql`, `supabase/story_comments.test.sql`, `supabase/story_photos.sql`, `supabase/profile_photos.sql`, `.env.example`. `.env.local` is local only.
-
-Tests: `calculate.test.ts`, `recommendations.test.ts`, `checkin.test.ts`, `profile.test.ts`, `avatar.test.ts`, `recap.test.ts`, `potentialBar.test.ts`, `insight.test.ts`, `appearance.test.ts`. There are no CSS tests.
-
-### Supabase, in the order the SQL files are meant to be applied
-
-The coding agent has not executed these. Do not claim the live project has them until a query or a successful save confirms it.
-
-1. `profiles.sql` — `public.profiles` (`id` references `auth.users`, `display_name`, `footprint jsonb`, `updated_at`). Row level security: the signed-in person can read, insert, and update only their own row. A trigger inserts a row for a new auth user. This file does not create `avatar_path`.
-2. `story_comments.sql` — `sample_stories` and `story_comments`. It snapshots profiles and aborts if a profile row changes during the transaction. It does not update footprint data. Authenticated users can read comments. Insert and update are limited to the author. Hiding a comment is an update, not a delete.
-3. `story_photos.sql` — `community_stories` (`author_id`, title, caption, category, optional `photo_path`, `created_at`) and the private `story-photos` bucket. Run only after comments. Do not run `story_comments.sql` again afterward.
-4. `profile_photos.sql` — nullable `profiles.avatar_path` and the private `profile-photos` bucket. It does not rewrite names or footprints. Policies are owner-only.
-
-`story_comments.test.sql` rolls back. It is a behavior check, not a migration to apply blindly.
-
-Assessment history is not a table. It is the `checkIns` array inside `footprint` jsonb. The illustrated avatar is also inside that JSON, under `avatar`. Multiple dated snapshots in one month are supported by that JSON. They are not supported as separate SQL rows, because no such table exists.
-
-### Legacy code
-
-`Experiment.tsx`, `Plan.tsx`, `Mix.tsx`, `CompassRose.tsx`, `MetricStrips.tsx`, `ImpactTrio.tsx`, `SavingsBanner.tsx`, and `bestSmallMove()` in `calculate.ts`. Do not assume they are user-facing. Do not delete them unless the user asks.
-
-### How to verify UI
-
-Open `http://localhost:5173/` at phone width. Without a session the first screen is the illustrated welcome. Inside the shell, scroll `.view-pane`, not the page. Inactive destinations stay in the DOM. Scope queries to the visible destination. Do not click **Try this change**, **Try it too**, finish a survey, save a habit update, or log out during a visual check.
-
-The in-IDE browser can return a stale frame while the accessibility tree is current. Prefer a fresh screenshot plus layout measurements. Do not start a second Vite process if port 5173 is already taken.
+Legacy and not routed: `Plan.tsx`, `Mix.tsx`, `Experiment.tsx`, `CompassRose.tsx`, `MetricStrips.tsx`, `ImpactTrio.tsx`, `SavingsBanner.tsx`. Do not delete them unless asked.
 
 ---
 
-## 8. Current progress and outstanding issues
+## 3. Navigation
 
-### Completed in the working tree
+Three destinations. Each is one scrollable page. Inactive destinations stay mounted. Swipe, tabs, and dots in `AppShell` run only when a destination has more than one label. None do.
 
-- Illustrated welcome, logo, auth, 8-question survey, `calculate`, sources, 18 recommendations, local and account persistence, PWA manifest.
-- Three-destination shell. Tabs, swipe, and dots are dormant.
-- Explore browser, stacked pills, Your Changes, and potential-savings math against the original survey.
-- My Impact: latest-year U.S. comparison, Your Footprint Over Time, percent versus the first assessment, By category, sources, Edit My Footprint.
-- Update My Habits: one category or all categories, prepopulated answers, save only when something changed, dated snapshots, earlier snapshots kept.
-- Optional three-chapter recap driven by saved data. This is in `972d7af`.
-- My Impact graph wording that says “estimated carbon footprint” instead of “annual.” Uncommitted.
-- Display preferences: Light, Warm Dim, and System default, with previews, immediate apply, and device persistence. Uncommitted.
-- Together feed, sample collective card, comments client, optional story-photo client, profile-photo client.
-- Methodology page, including driving equivalencies at 0.393 kg CO₂e per mile.
+| Label | Internal id | Icon | Role |
+|---|---|---|---|
+| Community | `together` | Lucide `UsersRound` | Shared stories, sample collective card, comments |
+| Explore | `explore` | Lucide `Compass` | Recommendations and potential reductions |
+| My Impact | `impact` | Lucide `ChartColumn` | Latest estimated year, graph, habit updates, optional recap |
 
-### Partially implemented
-
-- **Supabase beyond the client.** SQL files are in the repo and have not been executed by the coding agent. Comments and real story photos show a setup hint until a person applies the matching file. The illustrated avatar does not need a new column; it is stored inside `profiles.footprint`.
-- **`history`.** Still written from the recommendation scenario. Unused by the graph.
-- **Water and energy.** Calculated and available in sources. Not the footprint hero.
-- **Older reflections.** Still stored on old snapshots and can appear in the recap. New habit updates do not ask for them.
-- **Together.** Samples always render. Real posts depend on `story_photos.sql`. Sample hearts do not persist.
-- **Illustrated avatars.** The committed checkpoint on `cursor/illustrated-avatar-picker` chooses one of 13 supplied portraits. `avatar-color-experiment` now has 12 portraits and optional hair, background, and clothing colors for every portrait. The cap’s white shirt and the bun’s white collar stay their original color. Waves shows only a small collar because the hair covers the rest of the shirt. A little of the cap’s sideburn can stay its original brown. Other members still cannot see someone else’s avatar. No new SQL.
-- **Explore potential versus the latest lifestyle.** Cards still use the original survey as the “before.”
-- **Unrouted screens.** `Plan.tsx`, `Mix.tsx`, `Experiment.tsx`, and `FootprintBars.tsx` can drift from the live pages.
-- **Deployment.** Git remote exists. Habit tracking and the recap are on `origin/main`. Graph wording and Display preferences are uncommitted. No Vercel config is in the repo.
-- **PWA theme color** does not match the in-app header.
-
-### Planned
-
-Agreed, and not done:
-
-- Fix the account-creation **Failed to fetch** error when the user asks. Do not deploy while that bug is open unless they ask.
-- Confirm which SQL files are already applied on the live Supabase project, then test photo upload, logout, login, and a real Together post with a signed-in account.
-- Decide whether Explore’s potential savings should be measured from the latest lifestyle answers instead of the original survey.
-- User testing of Update My Habits, the recap, and Warm Dim on a phone.
-- Commit and deploy the uncommitted graph-wording and Display work when the user asks. Habit tracking is already in `972d7af`.
-- A public avatar, if the product ever wants other members to see it.
-- Friend relationships, if the product ever wants a real friends list. It does not have one now.
-
-### Superseded
-
-- Bottom nav of My Footprint, Explore, and Your Impact.
-- Two swipeable panes in every destination, page dots, and the Overview / Understand split.
-- Explore as For You / Browse / Potential Impact.
-- My Impact as My Footprint plus a separate Your Progress page.
-- The Monthly / Annual / Total graph toggle, and the empty states that said monthly or cumulative emissions were unavailable.
-- Mandatory Monthly Check-in, the one-snapshot-per-month rule for new saves, and the reflection step as part of saving a lifestyle update.
-- The previous-month bar card under the graph.
-- Category tiles on Together.
-- An annual wrapped recap. The product kept a monthly recap.
-
-The swipe implementation remains in `AppShell.tsx` for a destination that later has two labels. That is dormant code, not the current design.
-
-### Known issues
-
-- **Account creation returns “Failed to fetch.”** Reported on the Create account screen on 9 December 2026. `SignupForm` in `AuthGate.tsx` shows `signUpError.message` with no translation. That string is the browser’s network failure from `supabase.auth.signUp`: the Auth request did not receive an HTTP response. It is not a display-name, email, or password validation message. This review did not log out or submit a new account, because a signed-in session was already open and logout clears the device footprint after a successful save. The client uses only the public anon key. Do not add the service-role key to chase this. Do not change application code for it until the user asks.
-- Live database setup is unconfirmed from this workspace. A paused or unreachable Supabase project can produce the same fetch failure.
-- Re-running `story_comments.sql` after `story_photos.sql` aborts. Stored data should remain, but the re-run fails.
-- Comments on the six local sample ids fail the foreign key because those ids were not inserted.
-- Month-only snapshots cannot record two different saves in the same month. Dated snapshots can. Both forms can be read back and edited by opening Update My Habits, which always starts from the newest full answer set. There is no UI to reopen an older snapshot and edit that historical copy in place. A new save appends. It does not overwrite the older copy.
-- `finishBaseline` wipes habit history. Edit My Footprint does not.
-- Heating’s 3% per °F is not capped. Each flight is a 2,000-mile domestic round trip. Driving is gasoline only. Orders exclude the product. Home Other text can be misclassified.
-- Greedy ranking calls `calculate` many times. That is acceptable at 18 recommendations.
-- White header text and the home share-card icon fail usual contrast guidelines. Leave them unless the user asks.
+The user-facing name is **Community**, not Together. Keep phrases that are not the page name: **Our impact together**, **Small changes. Collective impact.**, and the methodology sentence in `calculate.ts` that starts with “Together:”.
 
 ---
 
-## 9. Development roadmap
+## 4. Current implementation
 
-**Current phase:** habit tracking and the optional monthly recap are on `origin/main` (`972d7af`). Display preferences and the graph’s “estimated carbon footprint” wording are implemented locally and are not committed. The next useful work is the account-creation fetch failure and a decision about Explore’s baseline, not a new navigation. Do not deploy until the user asks.
+Status: **done** is in the working tree and has been exercised. **partial** is in the tree with a known limit. **not built** is absent. Nothing below the pushed commit `141d135` is on the remote until the user asks for a commit and push.
 
-Already done, in order:
+### Accounts, survey, and calculation — done
 
-1. The calculation and the JSON snapshot model were inspected. No new assessments table is required.
-2. Category-specific habit updates are implemented.
-3. Historical snapshots are preserved. New saves append.
-4. The graph is one series titled Your Footprint Over Time. The axis says **Estimated carbon footprint**. Each point is still an estimated year.
-5. The recap uses the latest month and does not invent a reduction.
-6. Display preferences and the illustrated avatar editor are in the working tree. Light is the default. Warm Dim is the dark appearance. Avatar colors stay the same in both themes.
+- Welcome, login, sign-up, password reset, and the 8-question survey.
+- `calculate(answers)` is the only lifestyle kilogram source. Carbon is the on-screen metric. Water and energy are still computed for sources. Never invent a kilogram.
+- Blank numeric survey fields use typical U.S. defaults in `src/data/factors.ts`. `heatSource` defaults to gas. Shower minutes, insulation, and secondhand share are not survey questions.
+- Display name and footprint JSON, including `avatar` and `checkIns`, sync through `accountData.ts` to `profiles`. The footprint row is owner-only.
+- **Failed to fetch** on account creation was investigated earlier and was not fixed. Do not treat that string as a validation message.
 
-Still ahead, when the user asks:
+### Explore — done
 
-7. Fix account creation’s **Failed to fetch** error, then test signup, login, footprint reload after logout, community SQL, and a real phone. Do not treat a sample heart or the −1.4 t card as a user calculation.
-8. Confirm calculation behavior that should stay (overlap, defaults, annual-versus-potential) and decide whether Explore should use the latest answers.
-9. Refine spacing and copy from user testing.
-10. Commit and deploy only when asked. There is no Vercel config to update until a deployment target exists. Do not deploy over the signup failure unless the user asks.
+The library stays in the four categories. Opening a category shows two quantified **Suggested changes**, chosen from current habits, how realistic the change is, and the carbon it still saves. **Browse more** reveals the other calculated actions under **Smaller changes** and **Bigger changes**, then the concrete actions this model cannot price. Home labels that last group **Additional sustainable habits**. Food and Clothing show those cards without the heading. Those habits explain the benefit and do not change Your Potential Savings. **Show less** closes that list. **Try this change** stores a selection. It does not change `baseline`, `checkIns`, or the footprint graph. Potential savings stay on the original survey.
 
-Do not start a navigation redesign. Do not restore swipe panes. Do not plot `history.scenarioKg`. Do not describe an estimated-year change as carbon already saved.
+Numbered actions use only factors already in `calculate()`: food waste, the diet mix, driving miles, one typical U.S. domestic flight, showers, winter temperature, insulation, heating system, clothing purchases, and secondhand share. Two numbered additions use those same factors. **Shift toward a vegetarian plate** moves the animal share already entered onto plants. Dairy, eggs, and a separate vegan plate are not estimated, because the survey does not ask about them. **Switch to a heat pump** is numbered only when the survey says gas or electric resistance. Unknown heating stays an idea with no number, because the footprint model treats unknown heating as gas and that assumption is not used as a personal heat-pump saving.
 
-### Decisions a new chat must keep
+Explore lists only actions the existing footprint model can price. A card without a percentage is not shown. Unquantified ideas, including organic or local food, compost, tire pressure, offsets, renewable plans, and generic “use less” advice, are not in the list.
 
-1. The bottom nav is **Together**, **Explore**, and **My Impact**. Each is one page.
-2. Selected actions are hypothetical. They never count as achieved reductions and never move the progress chart or By category.
-3. The graph uses the original survey and every saved habit update. Do not plot `history.scenarioKg`. Do not add annual estimates into a cumulative total, and do not divide them into a calendar month.
-4. Update My Habits returns to My Impact. Save a dated snapshot only when answers changed. Several dated snapshots may share one month. Do not delete an older snapshot.
-5. A lower estimate is “now … lower,” not “you saved.” No guilt, warning colors for an increase, or competition.
-6. `calculate(answers)` is the only lifestyle-kg source. Driving is 0.393 kg CO₂e per mile. Trees only at a potential saving of at least 60 kg.
-7. The U.S. chart and By category show the latest lifestyle estimate. The first graph point remains the original survey. Explore potential still uses that original survey until the user changes that rule.
-8. The recap is optional. Its month comes from the latest snapshot. It must not invent habits, community activity, or reductions.
-9. Category icons stay the Lucide set above. The welcome logo stays the two-leaf SVG. Auth headers use the white lockup. Do not redesign either.
-10. In the Light theme, every `PhoneShell` header is `#71c39e` with white text and no decorative circles. The Light welcome screen is ivory. Warm Dim may darken those surfaces when that appearance is selected. Do not remove the Light colors.
-11. In the Light theme, the page background stays `#faf7f0`, cards stay white, and primary text stays `#173e38`. Warm Dim uses the dark palette in section 2. Light remains the default for a new user.
-12. Together’s sample total stays labeled Sample and stays `−1.4 tCO₂e`. Hearting a card must not call `toggleRec`. **Try it too** may.
-13. The six photo samples stay local. Do not insert them into Supabase.
-14. Do not commit, push, deploy, or run SQL unless the user asks.
-15. Accounts use the public Supabase key only. Log out clears the device footprint after the account save succeeds. Do not delete the auth user from the client.
-16. `.app-frame` and the closed-details rule are load-bearing.
-17. Display has Light, Warm Dim, and System default. Light is the default. The choice persists in `carbon-compass-appearance` and applies immediately. Do not add a separate Save button for it.
-18. The account avatar is the illustrated `AvatarPortrait`, saved on the footprint as `avatar`. Do not restore profile-photo upload unless the user asks. Other people cannot see the avatar until that product decision changes.
+Which cards appear follows the original survey, the same baseline as Your Potential Savings. A later monthly check-in does not hide a recommendation. My Impact still uses the latest lifestyle. A selected card leaves the browse list. Removing it from My Changes brings the card back when it still fits that lifestyle. The list does not invent a replacement. A smaller action stays hidden while a selected action already covers it: the deeper winter thermostat replaces the smaller one, repairing one item is covered by buying one fewer, and the unnumbered medium-haul flight idea stays behind **Take fewer flights**. Cards are hidden when the latest lifestyle makes them irrelevant, such as no car, no flights, or a diet that is already plant-based. Reducing home size is not a recommendation. Home size stays a survey input for heating. A hybrid and an electric car are numbered only for the driving share. Home actions use the saved household habits: showers shorten by 2 or 5 minutes, laundry can move from hot to warm or to cold, drying can drop to half or none, and laundry and the dishwasher can each drop one cycle a week. The winter thermostat can drop 1°F or 2°F. A larger version of the same change replaces the smaller one in Your Potential Savings, so those pairs are not added together. Insulation is a 15% heating cut, and a heat pump is numbered only for gas or electric resistance. Short-haul, long-haul, and rail use EPA passenger-mile factors with a stated distance, and bus actions keep the bus emissions. Skipping a short flight is not added on top of replacing that same flight with rail. Blank survey fields are not treated as a known lifestyle for these new ideas. Existing numbered actions still use the model's typical fallback when a field was left blank, and that fallback was not changed. No new survey questions and no database setup are required.
 
-### How to work in a new chat
+Everyday travel asks for one weekly distance, then the share of that distance by walking, public transportation, driving, and cycling. Until a mix is saved, every recorded mile stays on the gasoline-car line, so older profiles and snapshots do not change. A saved mix splits that same distance once. Walking and cycling add no fuel. Driving uses gasoline, a 50 mpg hybrid, or EPA's average electric car, and only for the driving share. Public transportation uses the existing bus or rail factor, or half of each when the user chooses a mix. Flights stay a separate row and are not part of the weekly distance. A later check-in can update the mix. Travel cards still follow the original survey, including when a later check-in records no driving or no flights. Selected food actions do not hide travel cards.
 
-- Read this file first, then the files the task will touch.
-- Treat the code as newer than this file if they disagree.
-- Verify UI in the browser after visual or flow changes.
-- If a new request conflicts with the decisions above, follow the user’s new instruction and say which decision changed.
+Household habits are optional. Onboarding still asks only home size and winter temperature. Shower length, wash temperature, drying method, and how often you do laundry or run the dishwasher are in the Home section of Update My Habits. They stay hidden on My Impact until that screen is open. Shower frequency always uses EPA's 0.67 showers a day. Until `homeDetails` is saved, laundry and the dishwasher are omitted. A blank frequency uses a typical (about 3 laundry loads and 4 dishwasher cycles a week, warm water, half tumble-dried). Saved choices map to documented loads or cycles, and an older numeric answer is kept when no frequency was saved. Never using a dishwasher is zero. Those lines are not taken out of space heating. The first time details are added, they are written onto the original survey and inherited by older snapshots that do not have them, so the chart does not call that an increase or a lifestyle improvement. A later check-in that changes an answered household habit is a real change. Food, travel, and clothing questions in that same screen reuse the saved week of miles, car factors, flight counts, and clothing counts. Composting, carpooling, repairing clothes, and a diesel, plug-in, or other car are stored and are not given a carbon number. Short-haul and long-haul counts replace the single round-trip total instead of adding to it. Choosing no car keeps the same weekly distance and drops only the driving share. The first time these answers are saved, they are written onto the original survey, so the chart does not call that refinement a reduction. A later change to an answered habit is a real change. Explore overlays the latest household details and these lifestyle answers on the original survey. It does not replace the survey's weekly miles with a later check-in. The US comparison on My Impact uses the same appliance scope on both sides once details exist. Food, travel, and clothing factors are unchanged.
+
+An Explore card's badge is that action's modeled saving divided by the original survey emissions for its own category, such as “Save ~5% of your food footprint.” It is not a share of a typical U.S. year. The kilogram figure, the assumption, and the source link stay inside Details. A category at 0 kg has no percentage, and that action is not offered.
+
+**Your Potential Savings** stays on the Explore page. It is `calculate(baseline)` compared with `potentialFootprint`, which applies only the selected **Try this change** actions through `applyRecommendations`. Overlapping actions share one answer, so a diet or travel cut is not added twice. The summary shows that combined saving and the same urban-tree equivalent used on Community. A category with a real reduction leads with the kilograms and its share of the original category; the colored bar is that share, not the emissions that would remain. A category with nothing selected has no bar. It is potential, not progress, and it does not rewrite `baseline`, `checkIns`, or My Impact.
+
+### My Impact and habit updates — done
+
+`Compass.tsx`. Latest lifestyle year, U.S. comparison, **Your Footprint Over Time**, **View recap**, **Update My Habits**, category breakdown, sources, **Edit My Footprint**.
+
+`CheckIn.tsx` appends a dated snapshot only when an answer changed. Older snapshots stay. The graph reads `checkIns` plus `baseline`, not the unused `history` scenario series. New saves do not ask for the older reflection choices. Those older reflections can still appear in a recap.
+
+### Individual Month in Review — done
+
+`MonthRecap.tsx` and `recap.ts`. Optional three-chapter overlay. It never opens by itself. The review month is the latest check-in, or the survey month when there is no check-in. Chapters: journey, progress, keep growing. It does not invent a reduction. An increase is described as information.
+
+**My Activity → Recaps** reopens a saved month with `throughMonth`. `snapshotsThrough` keeps snapshots from that month and earlier, so a later lifestyle does not rewrite the old recap. Months with no saved check-in or baseline are not invented. The comparison still calls `calculate()` on the stored answers. If factors change later, a revisited month can shift slightly. There is no frozen recap JSON table.
+
+### Shareable Month in Review — done in the working tree, not committed
+
+Last chapter button is **Share** with the Lucide `Share2` icon. Invite line: “Every small change matters. Inspire others by sharing your progress.” The preview title is still **Share my impact**. Nothing publishes until the person confirms.
+
+The card shows Carbon Compass, the avatar, the month, **My Month in Review**, and **Small changes. Collective impact.** The largest element is the count of changes marked trying or habit, otherwise the category whose estimated annual carbon fell the most, otherwise “Showing up counts.” It does not print annual kilograms as monthly savings, and it does not print Explore’s “if you try it” potential. Survey answers and email stay off the card. `publicAuthorName` rejects blank names and any string containing `@`.
+
+**Share to Community** confirms, then `publishCommunityStory`: a `sample_stories` anchor, a `community_stories` row, and a PNG in `story-photos` when a photo exists. Success is shown only after the inserted row can be read back. The app then opens Community and reloads `community_stories`, newest first. The stored PNG keeps the theme and figures from that moment. Later theme or habit edits do not redraw it. The vertical spacing of the “0” pill was adjusted in `recapShareImage.ts` after the December 2026 image was published, so that existing post keeps the older spacing until it is shared again.
+
+**Share externally** uses the Web Share API with a PNG file only. If the browser cannot share files, the person is told to save the image. There is no text-only fallback. **Save image** downloads the PNG.
+
+A published recap was confirmed in the signed-in session: a December 2026 `community_stories` row whose image loads from a signed `story-photos` URL, and it is the first real post in Community.
+
+### Community posts, images, and comments — done, with sample stories beside them
+
+`Together.tsx`. Heading **Community**. Lede **Small changes, shared journeys.**
+
+1. **Our impact together** shows the collective estimated savings in kg CO₂e / year, without a second title, and **Where we're making a difference**: the percentage of those positive savings in Food, Travel, Home, and Clothing. A category with no savings shows 0%. The figure celebrates estimated reductions where emissions have fallen. It is not the net change in the community’s overall footprint. It is all-time, not a month. It is not the old sample total. `sampleHome` in `src/data/together.ts` is unused demonstration data and must not be rendered. Sample stories lower on the page stay labeled Sample.
+2. **What others are trying.** A compact control above the stories switches **Everyone** and **My friends**. Everyone is the existing feed: real `community_stories` newest first, then local sample posts labeled **Sample**. My friends shows posts from accepted friends and the signed-in person, including shared recaps. Pending requests are not friendships. Sample people are not included. If there are no friends yet, the feed says “Find friends to share your sustainability journey with.” and offers **Find friends**. The filter does not hide posts from Everyone, and it does not change **Our impact together**.
+3. **Share a change** creates the same kind of `community_stories` row. Title max 80, caption max 280, category required, optional photo.
+
+Hearts on sample cards are local React state and do not persist. **Try it too** only toggles a recommendation. Real posts use the author’s illustrated avatar when it is available from `community_profile_cards`, otherwise a letter. The signed-in person’s own cards use their live avatar. Sample cards keep illustrated portraits and are not profiles.
+
+Photos live in the private `story-photos` bucket at `{userId}/{storyId}.jpg|png|webp`. The client signs them for one hour. A failed signature does not hide the post. `profile-photos` is a different bucket and is not used for community images.
+
+Comments use `StoryCommentsSheet`. Demo notes are labeled Demo and have no user id. A real comment stores `author_id`. Deleting a post deletes its `sample_stories` anchor, which cascades comments, then removes the photo. If other people’s comments block that delete, the error points at `supabase/recap_share_delete.sql`. That file is in the repo. It is not confirmed that it has been run.
+
+Local sample image files are in `public/sample-stories/`. Do not insert those sample ids into `community_stories`.
+
+### Public profiles, My Activity, and privacy — done in the working tree; SQL was run; a second account was not tested
+
+The corner avatar opens `MemberProfile` for the signed-in person: illustrated avatar, the name people see, **@username** when one is set, optional bio (150 characters), **Growing since [month year]** from `auth.users.created_at`, **Edit profile**, **My Activity**, **Account settings**, and **Shared moments**. Edit profile and Settings → **Edit profile** can set an optional display name and a username. The avatar editor is unchanged. There is no profile-photo upload.
+
+A blank display name shows the username. Display names do not have to be unique. New posts and comments use that visible name. Older posts and comments keep the name stored when they were written. Friendships, posts, comments, and footprints stay attached to the user id, so renaming does not move them.
+
+Another signed-in person opens a profile from a real post or comment avatar and name. The lookup uses the user id, never the display name or username. `isProfileUserId` rejects sample ids such as `alex-monday`. Sample portraits and demo comment names are not buttons. Clicking a real avatar or name does not open the comment thread. Back returns to Community at the scroll position saved when the profile was opened.
+
+A community profile shows the avatar, the display name or username, and **@username** underneath. Bio, join month, and shared moments appear only when that person turned them on. Email, survey answers, footprint history, unshared recaps, and the activity list are not on that page.
+
+**My Activity** is private and is not in the bottom nav. Posts are that person’s `community_stories`, newest first, with the existing delete confirmation and comment sheet. Comments come from `my_activity_comments()`, newest first, with the date and a short post preview. A missing post says it is no longer available. Recaps lists saved months only, newest first, and reuses Month in Review.
+
+Bio, join date, and shared moments stay private unless they were already turned on. Edit profile does not include those switches, and saving a profile does not change them. There is no separate Privacy page. Hiding shared moments does not unpublish a Community post. The signed-in person still sees their own moments. Posts are deleted from My Activity.
+
+New accounts take part in collective impact. The signup screen says so. Existing true or false choices stay as recorded. Settings has one switch, **Contribute to collective impact**, for opting out or back in. Saved check-ins are sent when participation is on, including when the app loads a footprint and when a check-in is saved. Publishing a recap is not required. The five-person threshold and the positive-savings card stay the same. Run `supabase/collective_participation.sql` once after `collective_impact.sql`. It changes the default for future rows only.
+
+After `community_profiles.sql` succeeded, a signed-in call to `community_profile_cards` returned the current user. At that time the only real author in `community_stories` and `story_comments` was that same user. Sample stories had `author_id` null. The comments tab and another account opening this profile were not rechecked after that SQL success.
+
+### Our impact together — savings only
+
+`CollectiveImpactCard` on Community shows two things, and nothing else:
+
+- **Our impact together**, with a large savings figure and the line “kg CO₂e/year saved together.” Below that, a small forest illustration and a tree comparison. The count is the collective kilograms divided by the existing EPA factor, 60 kg CO₂ per urban tree per year, then rounded. The line says that is equivalent to the carbon absorbed by that many young trees grown for 10 years. It is a comparison, not trees planted and not carbon removed. There is no separate “Our collective estimated savings” title.
+- **Where we're making a difference**, categories ranked from the greatest positive savings to the least. Each row has a rank, the existing category icon and color, a bar, and that category’s percentage. A category with no savings shows 0%.
+
+The tree factor, source, and limits are in **Where the numbers come from**, under **Tree equivalencies**. Below five opted-in check-ins, or when the aggregate is not available, the card shows an on-screen sample: 1,280 kg CO₂e/year, about 21 trees, Food 45%, Travel 25%, Home 18%, Clothing 12%, with a **Sample data** label. Those numbers are not written to Supabase and are not mixed into a real total. When `collective_savings()` returns a valid aggregate, the label disappears and both the kilograms and the tree count use only that result.
+
+Each opted-in person still has one signed record: the change in estimated annual footprint from the original survey to the latest check-in, counted once. A positive number is a reduction and a negative number is an increase. Earlier months are not added on top, and the annual figure is not divided by 12. The card adds up only the positive category totals. It celebrates estimated reductions in categories where emissions have fallen, and it does not represent the net change in the community’s overall footprint. Explore selections, sample stories, and `sampleHome` are not included. Below 5 opted-in check-ins, `collective_savings()` returns no kilograms.
+
+There is no collective Month in Review, no month selector, and no share button on this card. Individual Month in Review is unchanged.
+
+**Contribute to collective impact** still defaults to off. Turning it on sends that person’s four signed category changes, not their answers. Turning it off deletes the row. Run `supabase/collective_impact.sql` once. If an earlier draft was already applied, run this version again: it replaces the table, including a draft that allowed only zero or positive kilograms. Until it succeeds, the card has no figure.
+
+### Accounts, usernames, and sign-in
+
+New accounts choose a username, email, password, and password confirmation. The username is required, unique without regard to case, 3–20 letters, numbers, or underscores, and has no spaces. The app does not invent one from the email address. Email confirmation is unchanged.
+
+Sign-in accepts a username and password or an email and password. Password recovery still uses email from the sign-in screen. Username sign-in calls the `username-login` Edge Function. That function looks up the account with the service role, checks the password with Supabase Auth, and returns only the session tokens. The browser never receives the email that belongs to a username. A wrong username or password shows “Those details don't match an account.” Attempts are counted for 15 minutes. The service-role key stays in the function environment.
+
+Settings → **Change password** asks for the current password, a new password of at least 6 characters, and confirmation. Supabase Auth checks the current password before saving the new one. A successful change says “Your password has been updated successfully.” No extra SQL is required.
+
+Existing accounts stay as they are. They can still sign in with email. A display name they already set remains. If they have no username, they can choose one in Settings → **Edit profile** or on their profile. They are not required to set one before using the app.
+
+Run `supabase/username_auth.sql` once after `friendships.sql`. It reuses `community_profiles.username`, replaces the username check so a name may start with a number, adds `username_available`, records hashed login attempts, and updates new-account and new-comment name lookup. It does not delete or recreate auth users. Then deploy `supabase/functions/username-login`. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` as function secrets. Do not put the service-role key in the app or in `.env.local`.
+
+### Friends — built in the working tree; SQL has not been run
+
+A username is unique and lowercase. New accounts must choose one. Existing accounts can add one later. The app does not invent a username from an email address. Find friends, requests, profiles, posts, comments, and shared recaps use the user id for relationships and ownership.
+
+**Find friends** searches registered people by display name or username and opens their profile. The signed-in person and sample stories are excluded. Search results show the avatar, the name people see, and @username.
+
+Friendships are mutual. **Add friend** creates a pending request. **Request sent** can be canceled. The recipient can **Accept** or **Decline**. **Friends** can be removed after confirmation. One row exists per pair. Becoming friends does not reveal footprints, private activity, or unshared recaps, and it does not make a post friends-only.
+
+**Friends** is on the profile, not in the bottom nav. It lists My friends, incoming requests, and sent requests, and it links to Find friends. A bell beside the profile avatar opens **Notifications**. The red badge counts unread notifications and hides at zero. There are no push notifications.
+
+Notifications are stored in `notifications`, one row per recipient. Run `supabase/notifications.sql` once after friendships, story comments, and story photos. The table records connection requests, acceptances, comments, and replies, plus `read_at`. It does not store likes. A like or unlike does not create a row, and any like row is left out of the panel, the archive, and the badge. A person can read and mark only their own rows. Reading a notification keeps it. **New** is unread. **Earlier** is read from the last 30 days. **View notification archive** lists older read notifications. Comments and replies are written by a trigger on `story_comments`. Connection events are written by a trigger on `friendships`. Accept or decline still uses the friendship functions.
+
+Run `supabase/friendships.sql` once after `community_profiles.sql`. It also replaces `community_profile_cards` so cards include the username. Do not re-run `community_profiles.sql` afterward. Then run `username_auth.sql` once, even if this friendships file was already applied, so the username rule and sign-in functions match the app.
+
+### Avatars — done on this branch
+
+12 portraits, in order: long-glasses, bob, curls, waves, ponytail, bun, curly-glasses, side-part, short-curls, buzz, hoodie, cap. Braids map to ponytail. The old sweater id maps to buzz. One saved `footprint.avatar`: `character` plus optional `hairColor`, `background`, and `clothing`. Colors apply only when `character` is a string. Hair, clothing, and background masks stay per portrait. Do not replace original clothing shapes with one shared shirt. Do not recolor eyebrows, eyes, skin, glasses, or earrings. The buzz beard follows hair color. The cap’s hat stays beige. Bun’s white collar and the cap’s white shirt stay their original color. The circle crops from the top with CSS scale (`portraitScale`). Do not repaint the PNGs to fill the gap. Do not check out cutouts from `main` or from the old checkpoint. Those files are the wrong size.
+
+The public copy of the avatar is `community_profiles.avatar`, so other signed-in people can see it without reading `profiles.footprint`. Saving an avatar or display name updates that public row. A missing `community_profiles` table must not block a footprint save.
+
+### Themes — done on this branch
+
+Stored in `carbon-compass-appearance`. `data-theme` is the resolved theme. Settings legend is **Themes**. System default is not listed unless the saved choice is already `system`. Stored `dark` still resolves to `dim`.
+
+| Settings label | Stored id | Page | Header | Cards | Accent / selected |
+|---|---|---|---|---|---|
+| Default | `light` | `#FAF7F0` | `#71C39E` on `.hero` | `#FCFAF5` | forest `#173E38` |
+| Dark | `dim` | See the note below | | | |
+| Spring | `spring` | `#F5E0E7` | `#FFF7F8`, dark text | `#FBF6F7` | buttons `#A85A78`, selected `#A15572`, white on those buttons |
+| Summer | `summer` | `#D9EAE5` | `#2E7975`, white text | `#FFF3D4`, including the bottom nav | selected tab `#98D4D0` |
+| Fall | `fall` | `#F7E8D5` | `#A45D3C`, white text | `#E5AC82` | `#D5D2AC` |
+| Winter | `winter` | `#EDF2F5` | `#526D8A`, white text | `#B9D3DF` | `#DCD5EB` |
+
+Default keeps warm ivory pages and soft ivory cards. `--cream: #ffffff` is for white text and logo fills, not for large surfaces. Do not paint those cards pure white.
+
+**Dark is inconsistent and should not be “cleaned up” unless the user asks.** The Settings swatch and account screens use page `#29382F`, cards `#394B40`, and text `#F5EDDD`. The app-wide `[data-theme="dim"]` tokens are still the earlier warm-dark palette: page `#1C1814`, cards `#2C2721`, text `#F6F1E7`, hero `#146B4E`. Seasonal themes do not use that block.
+
+Spring body text is `#392B32`, secondary `#59434E`. Selected secondary surfaces use pale sage `#E1EBD8`. Non-category Spring charts use `#608965`. Category colors are not replaced by seasonal themes. Summer selected recommendation cards use the normal shadow, not the dark-green inset used by other themes. Summer potential-savings cards are cream on the mint page.
+
+Category colors stay: Food `#3F8F6B`, Travel `#9575B8`, Home `#A77B58`, Clothing `#C76D70`.
+
+---
+
+## 5. Supabase
+
+The coding agent has not executed SQL. The user has run the earlier files. Do not re-run those. `collective_impact.sql` is new and still needs one run.
+
+| File | Live status | What it is |
+|---|---|---|
+| `profiles.sql` | In use. Accounts and footprints save. | `profiles`: `id`, `display_name`, `footprint jsonb`, `updated_at`. Owner-only select, insert, and update. Trigger `handle_new_user` creates a row. |
+| `story_comments.sql` | In use. Comments load. | `sample_stories`, `story_comments`. Authenticated users can read comments. Insert and update are the author. Hiding a comment sets `deleted_at`. |
+| `story_photos.sql` | User completed this setup. A recap then saved and loaded. | `community_stories` and private bucket `story-photos`. |
+| `profile_photos.sql` | The dashboard had this bucket before story photos existed. | Nullable `profiles.avatar_path` and private bucket `profile-photos`. Owner-only. The illustrated avatar does not use it. `profilePhoto.ts` is unused. |
+| `community_profiles.sql` | User ran it and got “Success. No rows returned.” The profile-card function then returned the signed-in row. | Table `community_profiles` and three functions. |
+| `recap_share_delete.sql` | Written. Not confirmed as run. | Extra delete policy so a post owner can remove other people’s comments on their own non-sample story. Needed only when that delete fails. |
+| `collective_impact.sql` | Written. Not run, or needs a rerun if the monthly-count draft was applied. | Opt-in flag, one savings row per person, and `collective_savings()`. See the section above. |
+| `friendships.sql` | Written. Not run. | `username`, `friendships`, search, and request functions. See the Friends section. Run it once. Re-running drops and recreates `community_profile_cards` inside the same transaction; it does not delete profiles or posts. |
+| `username_auth.sql` | Written. Not run. | Reuses `community_profiles.username`. Availability check, hashed login attempts, new-account username, and new-comment names. Does not delete accounts. Run once after `friendships.sql`. |
+| `collective_participation.sql` | Written. Not run. | Sets `contribute_collective` default to true and gives new accounts that value. Does not change existing true or false choices. Run once after `collective_impact.sql`. |
+
+**Do not re-run `story_comments.sql` after `story_photos.sql`, `community_profiles.sql`, or `recap_share_delete.sql`.** The older script treats later write policies, including policies on `sample_stories` and extra comment delete policies, as unsafe and rolls its own transaction back. Stored data should remain, but the re-run fails. `community_profiles.sql` also replaces `handle_new_user`. Re-running the older profiles script would put back the trigger that does not create a community profile.
+
+`story_comments.test.sql` rolls back. It is not a migration.
+
+### `community_profiles`
+
+Columns: `id`, `display_name`, `avatar jsonb`, `bio` (max 150, default empty), `show_bio`, `show_joined`, `show_moments` (all default false), `updated_at`. After `collective_impact.sql`, also `contribute_collective`. After `collective_participation.sql`, the default for new rows is true. Existing stored values stay. After `friendships.sql` or `username_auth.sql`, also `username`: null, or 3–20 lowercase letters, numbers, and underscores, unique without regard to case. RLS is enabled. Authenticated users can select, insert, and update only their own row. There is no delete policy. The footprint stays on `profiles` and is not copied here. Other people read a profile through `community_profile_cards` or `search_members`, not through this table. Neither function returns an email address.
+
+Functions, granted to `authenticated` only:
+
+- `community_profile_cards(ids uuid[])` returns at most 40 ids. Bio and `joined_at` are masked unless that person opted in. It does not return email or footprint.
+- `profile_moments(target uuid)` returns that person’s `community_stories` only for the owner, or for anyone when `show_moments` is true. The Community feed still reads `community_stories` directly, so hiding moments does not unpublish a post.
+- `my_activity_comments()` returns only `auth.uid()`’s non-deleted comments, newest first, with a story title and a short caption. It does not return another person’s activity list.
+
+Published comments remain readable on their public thread. That is existing `story_comments` select policy. The activity list is the owner-only function.
+
+### Buckets
+
+| Bucket | Purpose |
+|---|---|
+| `story-photos` | Community post and recap images. Private. 5 MB. jpeg, png, webp. Path `{userId}/{storyId}.ext`. Any signed-in user can read the bucket through a signed URL. Insert, update, and delete require the first folder to be `auth.uid()`. |
+| `profile-photos` | Unused legacy profile-photo upload. Private and owner-only. Do not point community images at it. |
+
+### Known database limits
+
+- Assessment history is the `checkIns` array inside `profiles.footprint`. There is no assessments table and no unique month constraint.
+- Other people cannot read `profiles`, so they cannot see a footprint, survey, email, or unshared recap through that table.
+- A published comment can still be listed by querying `story_comments`, because thread reads are public to signed-in users. The app does not offer another person’s comment history.
+- Signed image URLs expire after one hour. The feed signs them again on load.
+- Avatar JSON in `community_profiles` is the public portrait. The private copy remains inside the footprint.
+- One real member was present when profiles were checked. Sample stories are not members.
+- `collective_checkins` stores one opted-in person’s estimated category savings. They can read only their own row. `collective_savings()` returns the sum only after 5 people, and it does not return names or footprints. It has not been created in the live database yet.
+
+---
+
+## 6. Design and data rules
+
+- Say **Community**, not Together, for the page and navigation.
+- Keep the current palettes, type, rounded cards, and Lucide icons.
+- Do not add leaderboards, streaks that shame people, or guilt-based copy.
+- Do not present potential savings as completed progress.
+- Do not present an annual footprint change as monthly carbon saved.
+- Keep historical check-ins. Reopening an old month must not use a later lifestyle.
+- Do not invent a month, a day on an older month-only snapshot, or a statistic the data does not support.
+- Bio, join date, and shared moments stay at their saved values. Edit profile does not change them. New accounts participate in collective impact unless they opt out in Settings. Do not overwrite an existing opt-out. Enforce those choices in the database. Hiding a post from a profile does not delete it from Community. Opting out of collective impact removes that person’s check-ins from past and future totals. Collective results stay aggregated.
+- Do not log the user’s email or survey answers on a share card or another person’s profile.
+- Friends are mutual. A request is not a friendship until the recipient accepts. There are no followers, friend counts, messages, or friends-only posts. `friendships.sql` and `username_auth.sql` have not been run, and the username-login function has not been deployed. Do not derive a username from an email address. Do not return an email from a username lookup.
+
+---
+
+## 7. Roadmap
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | Shareable Month in Review | Done in the working tree. Publish and reload were confirmed. The newer card spacing is in code and is not in the already published December image. Not committed or pushed. |
+| 2 | Public profiles, My Activity, and privacy | Done in the working tree. `community_profiles.sql` was run. Profile-card read was confirmed for the signed-in user. A second account, the comments tab after that SQL, and `recap_share_delete.sql` were not confirmed. Not committed or pushed. |
+| 3 | Collective impact summary | Our impact together shows positive estimated savings in kg CO₂e / year and each category’s share of those savings. Signed changes stay stored. No collective recap. `collective_impact.sql` still needs to be run once if the signed table is not in place. Not committed or pushed. |
+| 4 | Friends | Built in the working tree. Usernames, Find friends, mutual requests, the profile Friends page, the Everyone / My friends feed filter, and a header notification bell. Registration now requires a username, and sign-in accepts a username or an email. `friendships.sql` and `username_auth.sql` still need to be applied if they have not been. Not committed or pushed. |
+| 5 | Personal milestones | Not built. Do not start this yet. |
+| 6 | Optional reminders | Not built. Do not start this yet. |
+
+Community conversation prompts were skipped and are not part of the product. The old Connections item is this Friends work.
+
+### Known bugs and partial work
+
+- Account creation can still surface **Failed to fetch**. Not fixed.
+- Dark theme: Settings swatch and account screens use `#29382F` / `#394B40`. The rest of `data-theme="dim"` still uses `#1C1814` / `#2C2721` and hero `#146B4E`.
+- Explore potential is still relative to the original survey, while My Impact uses the latest lifestyle year.
+- `history.scenarioKg` is still written and is not the footprint graph.
+- Sample hearts do not persist.
+- The PWA manifest color `#53AB8B` is not the in-app header `#71C39E`.
+- White header text on the Default header `#71C39E` is below the usual contrast guideline. It was kept on purpose.
+- The share preview heading still says **Share my impact**. The chapter button says **Share**.
+- Our impact together stays empty until `supabase/collective_impact.sql` has been run and at least 5 people have opted in with a check-in. Do not fill that gap with `sampleHome`.
+
+---
+
+## 8. Git and deployment
+
+- Current branch: `avatar-color-experiment`, tracking `origin/avatar-color-experiment`.
+- Last pushed commit: `141d135`, “Add seasonal themes and refine avatars.”
+- `main` and `origin/main` are `972d7af`, “Update habit tracking, recap and Explore calculations.” Do not merge into `main` unless the user asks.
+- Checkpoint branch `cursor/illustrated-avatar-picker` stays at `bfbc446`. Do not move it.
+- Remote: `https://github.com/stsang0704/carbon-compass`.
+- Everything after `141d135` is uncommitted. That includes Community renaming, recap sharing, profile, My Activity, privacy, the recap-card spacing change, and this file. It has not been pushed.
+- There is no `vercel.json`, no GitHub Actions workflow, and no deployment of this working tree. Do not deploy unless the user asks.
+- Do not commit, push, merge, or deploy without an explicit request.
+
+Uncommitted paths include the Community, profile, and recap-share work, plus the collective savings card: `CollectiveImpactCard.tsx`, `src/model/collective.ts`, `src/state/collectiveImpact.ts`, and `supabase/collective_impact.sql`. `git status` is the full list. Nothing after `141d135` is pushed.
+
+---
+
+## 9. What the next agent should do
+
+Wait for the user’s next request. Do not start personal milestones, reminders, or a commit on your own. Do not run `collective_impact.sql` or `friendships.sql`; the user runs each once in the Supabase SQL editor.
+
+If they continue Community work, the open checks are: open this profile from a second account and confirm bio, join date, and moments follow the privacy switches; reopen My Activity → Comments after the SQL; run `recap_share_delete.sql` only if deleting a post with someone else’s comment fails. Sample cards must remain samples.
+
+If they continue the share card, remember the published December image will not change until that recap is shared again. The painter in `recapShareImage.ts` is the exported layout.

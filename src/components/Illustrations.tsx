@@ -1,3 +1,4 @@
+import { Trees } from "lucide-react";
 import { useId } from "react";
 import type { ActivityScene, PortraitId } from "../data/together";
 
@@ -64,6 +65,14 @@ export function HeaderPerson({ className }: SvgProps) {
       <circle cx="14" cy="12" r="4" fill="#f0c4a0" />
       <path d="M7.5 22c1.2-4 3.6-6 6.5-6s5.3 2 6.5 6" fill="#3f8f6b" />
     </svg>
+  );
+}
+
+export function ForestArt({ className }: SvgProps) {
+  return (
+    <span className={className ?? "cc-forest"} aria-hidden="true">
+      <Trees size={52} strokeWidth={1.75} absoluteStrokeWidth />
+    </span>
   );
 }
 

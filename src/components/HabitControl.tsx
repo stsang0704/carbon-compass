@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DietControl } from "./DietControl";
+import { TravelControl } from "./TravelControl";
 import {
   celsiusToFahrenheit,
   fahrenheitToCelsius,
@@ -17,10 +18,13 @@ type Props = {
   value: Answers[HabitId];
   baseline: Answers[HabitId];
   onChange: (value: Answers[HabitId]) => void;
+  answers?: Answers;
+  onAnswers?: (answers: Answers) => void;
   showFeel?: boolean;
+  hideVehicle?: boolean;
 };
 
-export function HabitControl({ id, value, baseline, onChange, showFeel = true }: Props) {
+export function HabitControl({ id, value, baseline, onChange, answers, onAnswers, showFeel = true, hideVehicle = false }: Props) {
   const habit = habitMeta(id);
   const control = habit.control;
 
@@ -31,6 +35,8 @@ export function HabitControl({ id, value, baseline, onChange, showFeel = true }:
           value={isDietShare(value) ? value : emptyDietShare}
           onChange={(next) => onChange(next as Answers[HabitId])}
         />
+      ) : id === "milesPerWeek" && answers && onAnswers ? (
+        <TravelControl answers={answers} onChange={onAnswers} hideVehicle={hideVehicle} />
       ) : control.type === "entry" ? (
         <EntryControl
           key={id}

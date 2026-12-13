@@ -1,6 +1,9 @@
 import { dietFromMeatDiet, isDietShare } from "../data/diet";
 import { assumptions } from "../data/factors";
 import { sameAnswer, withOverrides } from "../data/habits";
+import { validHomeDetails } from "../model/homeDetails";
+import { validLifestyleDetails } from "../model/lifestyleDetails";
+import { isTransitType, isTravelShare, isVehicleType } from "../data/travel";
 import { isRecId, type RecId } from "../data/recommendations";
 import { calculate } from "../model/calculate";
 import {
@@ -106,8 +109,13 @@ function isAnswers(value: unknown): value is Answers {
   if (!habitOrder.every((id) => validField(id, answers[id]))) return false;
   if (!validHeat(answers.heatSource)) return false;
   if (!validOptionalNumber(answers.showerMinutes)) return false;
+  if (!("homeDetails" in answers) || !(answers.homeDetails === null || validHomeDetails(answers.homeDetails))) return false;
+  if (!("travelShare" in answers) || !(answers.travelShare === null || isTravelShare(answers.travelShare))) return false;
+  if (!isVehicleType(answers.vehicleType)) return false;
+  if (!isTransitType(answers.transitType)) return false;
   if (!validFactor(answers.insulationFactor, 1)) return false;
-  return validShare(answers.secondhandShare);
+  if (!validShare(answers.secondhandShare)) return false;
+  return answers.lifestyleDetails === null || answers.lifestyleDetails === undefined || validLifestyleDetails(answers.lifestyleDetails);
 }
 
 function isPartialAnswers(value: unknown): value is Partial<Answers> {
@@ -115,8 +123,13 @@ function isPartialAnswers(value: unknown): value is Partial<Answers> {
   return Object.entries(value).every(([key, field]) => {
     if (key === "heatSource") return validHeat(field);
     if (key === "showerMinutes") return validOptionalNumber(field);
+    if (key === "homeDetails") return field === null || validHomeDetails(field);
+    if (key === "travelShare") return field === null || isTravelShare(field);
+    if (key === "vehicleType") return isVehicleType(field);
+    if (key === "transitType") return isTransitType(field);
     if (key === "insulationFactor") return validFactor(field, 1);
     if (key === "secondhandShare") return validShare(field);
+    if (key === "lifestyleDetails") return field === null || validLifestyleDetails(field);
     return habitOrder.includes(key as HabitId) ? validField(key as HabitId, field) : false;
   });
 }
@@ -134,8 +147,20 @@ function migrateProfile(value: unknown): Profile | null {
   if (!validHeat(baseline.heatSource)) baseline.heatSource = "gas";
   if ("heatSource" in overrides && !validHeat(overrides.heatSource)) delete overrides.heatSource;
   if (!validOptionalNumber(baseline.showerMinutes)) baseline.showerMinutes = null;
+  if (!validHomeDetails(baseline.homeDetails)) baseline.homeDetails = null;
+  if ("homeDetails" in overrides && !validHomeDetails(overrides.homeDetails)) delete overrides.homeDetails;
+  if (!isTravelShare(baseline.travelShare)) baseline.travelShare = null;
+  if (!isVehicleType(baseline.vehicleType)) baseline.vehicleType = "gasoline";
+  if (!isTransitType(baseline.transitType)) baseline.transitType = "bus";
+  if ("travelShare" in overrides && overrides.travelShare !== null && !isTravelShare(overrides.travelShare)) delete overrides.travelShare;
+  if ("vehicleType" in overrides && !isVehicleType(overrides.vehicleType)) delete overrides.vehicleType;
+  if ("transitType" in overrides && !isTransitType(overrides.transitType)) delete overrides.transitType;
   if (!validFactor(baseline.insulationFactor, 1)) baseline.insulationFactor = 1;
   if (!validShare(baseline.secondhandShare)) baseline.secondhandShare = 0;
+  if (!validLifestyleDetails(baseline.lifestyleDetails)) baseline.lifestyleDetails = null;
+  if ("lifestyleDetails" in overrides && overrides.lifestyleDetails !== null && !validLifestyleDetails(overrides.lifestyleDetails)) {
+    delete overrides.lifestyleDetails;
+  }
   delete baseline.meatMealsPerWeek;
   delete baseline.meatDiet;
   delete baseline.homeSize;
@@ -337,7 +362,18 @@ function readSnapshot(value: unknown): CheckInSnapshot | null {
         ? savedAt.slice(0, 7)
         : "";
   if (!/^\d{4}-\d{2}$/.test(month)) return null;
-  if (!isAnswers(record.answers)) return null;
+  const storedAnswers = record.answers;
+  if (storedAnswers && typeof storedAnswers === "object") {
+    const stored = storedAnswers as Record<string, unknown>;
+    if (!("homeDetails" in stored)) stored.homeDetails = null;
+    if (!("travelShare" in stored)) stored.travelShare = null;
+    if (!("lifestyleDetails" in stored) || (stored.lifestyleDetails !== null && !validLifestyleDetails(stored.lifestyleDetails))) {
+      stored.lifestyleDetails = null;
+    }
+    if (!isVehicleType(stored.vehicleType)) stored.vehicleType = "gasoline";
+    if (!isTransitType(stored.transitType)) stored.transitType = "bus";
+  }
+  if (!isAnswers(storedAnswers)) return null;
   const selectedRecIds = Array.isArray(record.selectedRecIds) ? record.selectedRecIds.filter(isRecId) : [];
   const reflections: Partial<Record<RecId, ReflectionChoice>> = {};
   if (record.reflections && typeof record.reflections === "object") {
@@ -351,11 +387,11 @@ function readSnapshot(value: unknown): CheckInSnapshot | null {
   const carbonKg =
     typeof record.carbonKg === "number" && Number.isFinite(record.carbonKg) && record.carbonKg >= 0
       ? record.carbonKg
-      : footprintKg(record.answers);
+      : footprintKg(storedAnswers);
   return {
     month,
     savedAt,
-    answers: record.answers,
+    answers: storedAnswers,
     carbonKg,
     selectedRecIds,
     reflections,

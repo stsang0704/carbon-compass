@@ -45,6 +45,12 @@ export async function saveDisplayName(userId: string, displayName: string): Prom
     { onConflict: "id" },
   );
   if (error) return error.message;
+  const { error: communityError } = await supabase.from("community_profiles").upsert(
+    { id: userId, display_name: displayName, updated_at: new Date().toISOString() },
+    { onConflict: "id" },
+  );
   const { error: metaError } = await supabase.auth.updateUser({ data: { display_name: displayName } });
-  return metaError?.message ?? null;
+  if (metaError) return metaError.message;
+  if (communityError && !/community_profiles/i.test(communityError.message)) return communityError.message;
+  return null;
 }

@@ -3,8 +3,12 @@ import { starterAnswers } from "./habits";
 import {
   applyRecommendations,
   attributedSavedKg,
+  categorySavingsLabel,
+  exploreRecommendations,
+  potentialFootprint,
   eligibleRecommendations,
   personalizedRecommendations,
+  suggestedChanges,
   recommendationById,
   recommendationNote,
   recommendationSavedKg,
@@ -14,6 +18,7 @@ import {
 } from "./recommendations";
 import { shareOfTypicalYear, typicalUsLifestyleKg } from "../model/compare";
 import { calculate } from "../model/calculate";
+import { applyLifestyleChoice, blankLifestyle } from "../model/lifestyleDetails";
 
 describe("recommendations", () => {
   it("gives every recommendation a modeled carbon estimate from a defined apply function", () => {
@@ -39,6 +44,29 @@ describe("recommendations", () => {
     expect(withBeef).toBeGreaterThan(1);
     expect(withoutBeef).toBe(0);
     expect(recommendationNote(noBeef, recommendationById("food-one-beef"))).toMatch(/beef or lamb/);
+  });
+
+  it("keeps an unselected category at the original survey and stacks overlapping diet cuts once", () => {
+    const original = calculate(starterAnswers);
+    const untouched = potentialFootprint(starterAnswers, []);
+    expect(untouched.byCategory.food.carbon).toBeCloseTo(original.byCategory.food.carbon);
+    expect(untouched.byCategory.travel.carbon).toBeCloseTo(original.byCategory.travel.carbon);
+
+    const foodOnly = potentialFootprint(starterAnswers, ["food-plant-meal", "food-meatless-monday"]);
+    expect(foodOnly.byCategory.food.carbon).toBeLessThan(original.byCategory.food.carbon);
+    expect(foodOnly.byCategory.travel.carbon).toBeCloseTo(original.byCategory.travel.carbon);
+    expect(foodOnly.byCategory.home.carbon).toBeCloseTo(original.byCategory.home.carbon);
+    expect(foodOnly.byCategory.stuff.carbon).toBeCloseTo(original.byCategory.stuff.carbon);
+
+    const meal = stackedSavedKg(starterAnswers, ["food-plant-meal"]);
+    const monday = stackedSavedKg(starterAnswers, ["food-meatless-monday"]);
+    const both = stackedSavedKg(starterAnswers, ["food-plant-meal", "food-meatless-monday"]);
+    expect(both).toBeGreaterThan(Math.max(meal, monday));
+    expect(both).toBeLessThan(meal + monday - 0.5);
+
+    const removed = potentialFootprint(starterAnswers, ["food-plant-meal"]);
+    expect(removed.byCategory.food.carbon).toBeGreaterThan(foodOnly.byCategory.food.carbon);
+    expect(removed.byCategory.food.carbon).toBeLessThan(original.byCategory.food.carbon);
   });
 
   it("stacks selected recommendations onto the baseline", () => {
@@ -160,5 +188,205 @@ describe("recommendations", () => {
     expect(half.label).toMatch(/comparable average person/i);
     const saved = recommendationSavedKg(starterAnswers, recommendationById("food-waste-less"));
     expect(shareOfTypicalYear(saved).typicalKg).toBeCloseTo(typical, 6);
+  });
+
+  it("prices a vegetarian plate from the existing diet factors and does not stack it on top of smaller diet cuts", () => {
+    const oneMeal = recommendationSavedKg(starterAnswers, recommendationById("food-plant-meal"));
+    const vegetarian = recommendationSavedKg(starterAnswers, recommendationById("food-vegetarian"));
+    expect(vegetarian).toBeGreaterThan(oneMeal);
+    const plant = { ...starterAnswers, dietShare: { plant: 100, chickenPork: 0, fish: 0, beef: 0 } };
+    expect(recommendationSavedKg(plant, recommendationById("food-vegetarian"))).toBe(0);
+    const together = stackedSavedKg(starterAnswers, ["food-one-beef", "food-vegetarian"]);
+    const isolated =
+      recommendationSavedKg(starterAnswers, recommendationById("food-one-beef")) +
+      recommendationSavedKg(starterAnswers, recommendationById("food-vegetarian"));
+    expect(together).toBeLessThan(isolated - 1);
+  });
+
+  it("prices a heat pump only when heating is gas or electric resistance", () => {
+    expect(recommendationSavedKg(starterAnswers, recommendationById("home-heat-pump"))).toBeGreaterThan(1);
+    const unknown = { ...starterAnswers, heatSource: "unknown" as const };
+    const already = { ...starterAnswers, heatSource: "heatPump" as const };
+    expect(recommendationSavedKg(unknown, recommendationById("home-heat-pump"))).toBe(0);
+    expect(recommendationSavedKg(already, recommendationById("home-heat-pump"))).toBe(0);
+  });
+
+  it("offers household actions from saved habits and does not stack a larger cut on its smaller version", () => {
+    const longHaul = recommendationById("travel-long-flight");
+    const noCar = { ...starterAnswers, milesPerWeek: 0, flightsPerYear: 0 };
+    expect(recommendationSavedKg(noCar, longHaul)).toBe(0);
+    expect(recommendationSavedKg(starterAnswers, longHaul)).toBeGreaterThan(1);
+    const homeIds = exploreRecommendations(starterAnswers, [], "home").map((rec) => rec.id);
+    expect(homeIds as string[]).not.toContain("home-smaller");
+    expect(homeIds).not.toContain("home-cold-wash");
+    expect(homeIds).not.toContain("home-warm-wash");
+    expect(recommendations.filter((rec) => rec.quantified !== false).length).toBeGreaterThan(0);
+    expect(recommendationById("food-compost").category).toBe("food");
+    expect(recommendationById("food-compost").quantified).toBe(false);
+    expect(recommendationSavedKg(starterAnswers, recommendationById("food-compost"))).toBe(0);
+    expect(stackedSavedKg(starterAnswers, ["food-waste-less", "food-compost"])).toBeCloseTo(
+      stackedSavedKg(starterAnswers, ["food-waste-less"]),
+      6,
+    );
+    expect(potentialFootprint(starterAnswers, ["food-compost"]).byCategory.food.carbon).toBeCloseTo(
+      calculate(starterAnswers).byCategory.food.carbon,
+      6,
+    );
+    expect(categorySavingsLabel(starterAnswers, recommendationById("food-compost"))).toBe("");
+    const split = applyLifestyleChoice(starterAnswers, {
+      ...blankLifestyle(),
+      flightsSplit: true,
+      shortHaulFlights: 2,
+      longHaulFlights: 1,
+    });
+    const oneShort = recommendationById("travel-short-flight").apply(split, split);
+    expect(oneShort.lifestyleDetails?.shortHaulFlights).toBe(1);
+    expect(oneShort.lifestyleDetails?.longHaulFlights).toBe(1);
+    expect(oneShort.flightsPerYear).toBe(2);
+    expect(calculate(oneShort).lines.find((line) => line.id === "flights")?.carbon).toBeLessThan(
+      calculate(split).lines.find((line) => line.id === "flights")?.carbon ?? 0,
+    );
+    expect(suggestedChanges(starterAnswers, [], "food").some((rec) => rec.quantified === false)).toBe(false);
+    const warm = {
+      ...starterAnswers,
+      homeDetails: {
+        showerMinutes: 10,
+        showersPerWeek: null,
+        washTemp: "warm" as const,
+        dryMethod: "tumble" as const,
+        dryerPercent: null,
+        laundryLoadsPerWeek: null,
+        laundryFrequency: "few-days" as const,
+        dishwasherPerWeek: null,
+        dishwasherFrequency: "few" as const,
+      },
+    };
+    const withDetails = exploreRecommendations(warm, [], "home").map((rec) => rec.id);
+    expect(withDetails).toContain("home-cold-wash");
+    expect(withDetails).not.toContain("home-warm-wash");
+    expect(withDetails).toContain("home-air-dry");
+    expect(withDetails).toContain("home-air-dry-all");
+    expect(withDetails).toContain("home-fewer-loads");
+    expect(withDetails).toContain("home-fewer-dishwasher");
+    expect(recommendationSavedKg(warm, recommendationById("home-cold-wash"))).toBeGreaterThan(0);
+    const hot = { ...warm, homeDetails: { ...warm.homeDetails, washTemp: "hot" as const } };
+    expect(exploreRecommendations(hot, [], "home").map((rec) => rec.id)).toContain("home-warm-wash");
+    const cold = { ...warm, homeDetails: { ...warm.homeDetails, washTemp: "cold" as const, dryMethod: "air" as const } };
+    const already = exploreRecommendations(cold, [], "home").map((rec) => rec.id);
+    expect(already).not.toContain("home-cold-wash");
+    expect(already).not.toContain("home-air-dry");
+    expect(already).not.toContain("home-air-dry-all");
+    const shortShower = { ...starterAnswers, showerMinutes: 4 };
+    const showerIds = exploreRecommendations(shortShower, [], "home").map((rec) => rec.id);
+    expect(showerIds).toContain("home-showers");
+    expect(showerIds).not.toContain("home-showers-5");
+    const five = stackedSavedKg(starterAnswers, ["home-showers", "home-showers-5"]);
+    expect(five).toBeCloseTo(stackedSavedKg(starterAnswers, ["home-showers-5"]), 4);
+    const degrees = stackedSavedKg(starterAnswers, ["home-thermostat", "home-thermostat-further"]);
+    expect(degrees).toBeCloseTo(stackedSavedKg(starterAnswers, ["home-thermostat-further"]), 4);
+    const drying = stackedSavedKg(warm, ["home-air-dry", "home-air-dry-all"]);
+    expect(drying).toBeCloseTo(stackedSavedKg(warm, ["home-air-dry-all"]), 4);
+    const washing = stackedSavedKg(hot, ["home-warm-wash", "home-cold-wash"]);
+    expect(washing).toBeCloseTo(stackedSavedKg(hot, ["home-cold-wash"]), 4);
+    const clothes = stackedSavedKg(starterAnswers, ["clothes-fewer", "clothes-one-fewer", "clothes-repair"]);
+    expect(clothes).toBeCloseTo(stackedSavedKg(starterAnswers, ["clothes-fewer"]), 4);
+  });
+
+  it("drops a selected card and brings it back when it is removed", () => {
+    const before = exploreRecommendations(starterAnswers, [], "food").map((rec) => rec.id);
+    expect(before).toContain("food-plant-meal");
+    const selected = exploreRecommendations(starterAnswers, ["food-plant-meal"], "food").map((rec) => rec.id);
+    expect(selected).not.toContain("food-plant-meal");
+    expect(selected.length).toBeGreaterThan(0);
+    expect(selected.every((id) => before.includes(id))).toBe(true);
+    const restored = exploreRecommendations(starterAnswers, [], "food").map((rec) => rec.id);
+    expect(restored).toContain("food-plant-meal");
+  });
+
+  it("hides a smaller action that conflicts with a selected one", () => {
+    const ids = exploreRecommendations(starterAnswers, ["home-thermostat-further"], "home").map((rec) => rec.id);
+    expect(ids).not.toContain("home-thermostat");
+    expect(ids).not.toContain("home-thermostat-further");
+    const repair = exploreRecommendations(starterAnswers, ["clothes-one-fewer"], "stuff").map((rec) => rec.id);
+    expect(repair).not.toContain("clothes-repair");
+    expect(repair).not.toContain("clothes-one-fewer");
+  });
+
+  it("offers flight recommendations from the original survey even when a later check-in has no flights", () => {
+    const surveyed = { ...starterAnswers, milesPerWeek: 100, flightsPerYear: 100 };
+    const footprint = calculate(surveyed);
+    const driving = footprint.lines.find((line) => line.id === "driving");
+    const flights = footprint.lines.find((line) => line.id === "flights");
+    expect(driving && flights).toBeTruthy();
+    expect(footprint.byCategory.travel.carbon).toBeCloseTo((driving?.carbon ?? 0) + (flights?.carbon ?? 0));
+    expect(flights?.carbon ?? 0).toBeGreaterThan((driving?.carbon ?? 0) * 5);
+    const offered = exploreRecommendations(surveyed, ["food-plant-meal"], "travel").map((rec) => rec.id);
+    expect(offered).toEqual(
+      expect.arrayContaining([
+        "travel-flights",
+        "travel-short-flight",
+        "travel-long-flight",
+        "travel-walk",
+        "travel-transit",
+      ]),
+    );
+    expect(offered).not.toContain("food-plant-meal");
+    expect(offered.every((id) => categorySavingsLabel(surveyed, recommendationById(id)) !== "")).toBe(true);
+  });
+
+  it("labels a card as a share of the original category, not a typical U.S. year", () => {
+    const food = categorySavingsLabel(starterAnswers, recommendationById("food-waste-less"));
+    expect(food).toMatch(/^Save ~\d+(\.\d)?% of your food footprint$/);
+    const saved = recommendationSavedKg(starterAnswers, recommendationById("food-waste-less"));
+    const categoryKg = calculate(starterAnswers).byCategory.food.carbon;
+    const percent = (saved / categoryKg) * 100;
+    const rounded = percent >= 10 ? Math.round(percent) : Math.round(percent * 10) / 10;
+    expect(food).toBe(`Save ~${rounded}% of your food footprint`);
+    const grounded = { ...starterAnswers, milesPerWeek: 0, flightsPerYear: 0 };
+    expect(categorySavingsLabel(grounded, recommendationById("travel-flights"))).toBe("");
+    expect(categorySavingsLabel(starterAnswers, recommendationById("home-showers"))).toMatch(
+      /^Save ~\d+(\.\d)?% of your home footprint$/,
+    );
+  });
+
+  it("prices new travel actions from published factors without double-counting a flight", () => {
+    const flyer = { ...starterAnswers, milesPerWeek: 100, flightsPerYear: 4 };
+    const domestic = recommendationSavedKg(flyer, recommendationById("travel-flights"));
+    const short = recommendationSavedKg(flyer, recommendationById("travel-short-flight"));
+    const long = recommendationSavedKg(flyer, recommendationById("travel-long-flight"));
+    const rail = recommendationSavedKg(flyer, recommendationById("travel-rail"));
+    const bus = recommendationSavedKg(flyer, recommendationById("travel-transit-often"));
+    const walk = recommendationSavedKg(flyer, recommendationById("travel-walk"));
+    expect(short).toBeGreaterThan(1);
+    expect(short).toBeLessThan(domestic);
+    expect(long).toBeGreaterThan(domestic);
+    expect(rail).toBeGreaterThan(1);
+    expect(rail).toBeLessThan(short);
+    expect(bus).toBeGreaterThan(1);
+    expect(bus).toBeLessThan(walk);
+    const both = stackedSavedKg(flyer, ["travel-short-flight", "travel-rail"]);
+    expect(both).toBeCloseTo(short, 4);
+    const grounded = { ...flyer, milesPerWeek: 0, flightsPerYear: 0 };
+    const hidden = exploreRecommendations(grounded, [], "travel").map((rec) => rec.id);
+    expect(hidden).not.toContain("travel-short-flight");
+    expect(hidden).not.toContain("travel-walk");
+  });
+
+  it("suggests two quantified actions in a category and leaves the rest for browse", () => {
+    for (const category of ["food", "travel", "home", "stuff"] as const) {
+      const visible = exploreRecommendations(starterAnswers, [], category);
+      const suggested = suggestedChanges(starterAnswers, [], category);
+      expect(suggested).toHaveLength(2);
+      const ids = suggested.map((rec) => rec.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids.every((id) => visible.some((rec) => rec.id === id))).toBe(true);
+      expect(suggested.every((rec) => recommendationSavedKg(starterAnswers, rec) >= 1)).toBe(true);
+      const rest = visible.filter((rec) => !ids.includes(rec.id));
+      expect(rest.some((rec) => ids.includes(rec.id))).toBe(false);
+    }
+    const food = suggestedChanges(starterAnswers, [], "food");
+    expect(food.length).toBeGreaterThan(0);
+    const again = suggestedChanges(starterAnswers, [food[0].id], "food");
+    expect(again.some((rec) => rec.id === food[0].id)).toBe(false);
   });
 });

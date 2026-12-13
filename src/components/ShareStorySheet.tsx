@@ -85,7 +85,7 @@ export function ShareStorySheet({ userId, authorName, onClose, onPublished }: Pr
               value={title}
               maxLength={80}
               required
-              placeholder="What are you trying?"
+              placeholder="Share a thought, question, or small win..."
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>

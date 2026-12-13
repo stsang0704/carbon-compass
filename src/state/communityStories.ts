@@ -45,17 +45,36 @@ export async function fetchCommunityStories(): Promise<{ stories: CommunityStory
     .select("id, author_id, author_name, title, caption, category, photo_path, created_at")
     .order("created_at", { ascending: false });
   if (error) return { stories: [], error: error.message };
-  const rows = (data ?? []) as StoryRow[];
-  const paths = rows.flatMap((row) => (row.photo_path ? [row.photo_path] : []));
+  return hydrateCommunityStories(data ?? []);
+}
+
+export async function fetchAuthorStories(authorId: string): Promise<{ stories: CommunityStory[]; error: string | null }> {
+  if (!supabase) return { stories: [], error: "Supabase is not configured." };
+  const { data, error } = await supabase
+    .from("community_stories")
+    .select("id, author_id, author_name, title, caption, category, photo_path, created_at")
+    .eq("author_id", authorId)
+    .order("created_at", { ascending: false });
+  if (error) return { stories: [], error: error.message };
+  return hydrateCommunityStories(data ?? []);
+}
+
+export async function hydrateCommunityStories(rows: unknown[]): Promise<{ stories: CommunityStory[]; error: string | null }> {
+  if (!supabase) return { stories: [], error: "Supabase is not configured." };
+  const parsed = rows.flatMap(parseStoryRow);
+  const paths = parsed.flatMap((row) => (row.photo_path ? [row.photo_path] : []));
   const signed = new Map<string, string>();
+  let signError: string | null = null;
   if (paths.length > 0) {
-    const { data: files } = await supabase.storage.from(bucket).createSignedUrls(paths, 60 * 60);
+    const { data: files, error: signedError } = await supabase.storage.from(bucket).createSignedUrls(paths, 60 * 60);
+    if (signedError) signError = signedError.message;
     for (const file of files ?? []) {
       if (file.path && file.signedUrl) signed.set(file.path, file.signedUrl);
+      else if (file.error) signError = file.error;
     }
   }
   return {
-    stories: rows.filter(isStoryCategory).map((row) => ({
+    stories: parsed.filter(isStoryCategory).map((row) => ({
       id: row.id,
       authorId: row.author_id,
       authorName: row.author_name || "Someone",
@@ -65,7 +84,7 @@ export async function fetchCommunityStories(): Promise<{ stories: CommunityStory
       photoUrl: row.photo_path ? signed.get(row.photo_path) ?? null : null,
       createdAt: row.created_at,
     })),
-    error: null,
+    error: signError,
   };
 }
 
@@ -110,40 +129,82 @@ export async function publishCommunityStory(input: {
     return { story: null, error: setupHint(anchorError.message) };
   }
 
-  const { error: storyError } = await supabase.from("community_stories").insert({
-    id,
-    author_id: input.userId,
-    author_name: input.authorName.slice(0, 80),
-    title,
-    caption,
-    category: input.category,
-    photo_path: photoPath,
-  });
-  if (storyError) {
+  const { data: saved, error: storyError } = await supabase
+    .from("community_stories")
+    .insert({
+      id,
+      author_id: input.userId,
+      author_name: input.authorName.slice(0, 80),
+      title,
+      caption,
+      category: input.category,
+      photo_path: photoPath,
+    })
+    .select("id, author_id, author_name, title, caption, category, photo_path, created_at")
+    .single();
+  const row = saved as StoryRow | null;
+  if (storyError || !row || !isStoryCategory(row)) {
     await supabase.from("sample_stories").delete().eq("id", id);
     await removePhoto(photoPath);
-    return { story: null, error: setupHint(storyError.message) };
+    return { story: null, error: setupHint(storyError?.message ?? "The post was not saved.") };
   }
-
   let photoUrl: string | null = null;
-  if (photoPath) {
-    const { data } = await supabase.storage.from(bucket).createSignedUrl(photoPath, 60 * 60);
+  if (row.photo_path) {
+    const { data } = await supabase.storage.from(bucket).createSignedUrl(row.photo_path, 60 * 60);
     photoUrl = data?.signedUrl ?? null;
   }
 
   return {
     story: {
-      id,
-      authorId: input.userId,
-      authorName: input.authorName || "You",
-      title,
-      caption,
-      category: input.category,
+      id: row.id,
+      authorId: row.author_id,
+      authorName: row.author_name || "You",
+      title: row.title,
+      caption: row.caption,
+      category: row.category,
       photoUrl,
-      createdAt: new Date().toISOString(),
+      createdAt: row.created_at,
     },
     error: null,
   };
+}
+
+export async function deleteCommunityStory(id: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: "Supabase is not configured." };
+  const { data, error: readError } = await supabase
+    .from("community_stories")
+    .select("photo_path")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { error: readError.message };
+  const path = data && typeof data.photo_path === "string" ? data.photo_path : null;
+  const { data: removed, error: anchorError } = await supabase.from("sample_stories").delete().eq("id", id).select("id");
+  if (anchorError) {
+    if (/row-level security|permission/i.test(anchorError.message)) {
+      return { error: "Deleting a post that has other people's comments needs the recap delete setup in Supabase. Your post is still there." };
+    }
+    return { error: anchorError.message };
+  }
+  if (!removed || removed.length === 0) return { error: "You can only delete your own post." };
+  if (path) await supabase.storage.from(bucket).remove([path]);
+  return { error: null };
+}
+
+function parseStoryRow(value: unknown): StoryRow[] {
+  if (!value || typeof value !== "object") return [];
+  const row = value as Partial<StoryRow>;
+  if (typeof row.id !== "string" || typeof row.author_id !== "string" || typeof row.title !== "string") return [];
+  if (typeof row.category !== "string" || typeof row.created_at !== "string") return [];
+  return [{
+    id: row.id,
+    author_id: row.author_id,
+    author_name: typeof row.author_name === "string" ? row.author_name : "",
+    title: row.title,
+    caption: typeof row.caption === "string" ? row.caption : "",
+    category: row.category,
+    photo_path: typeof row.photo_path === "string" ? row.photo_path : null,
+    created_at: row.created_at,
+  }];
 }
 
 function isStoryCategory(row: StoryRow): row is StoryRow & { category: Category } {

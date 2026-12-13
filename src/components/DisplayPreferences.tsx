@@ -12,21 +12,21 @@ type ThemeOption = {
 };
 
 const themes: ThemeOption[] = [
-  { id: "light", label: "Default", page: "#faf7f0", header: "#71c39e", card: "#fcfaf5", accent: "#173e38" },
+  { id: "light", label: "Default", page: "#f8f5ec", header: "#3d8277", card: "#dcece1", accent: "#173e38" },
   { id: "dim", label: "Dark", page: "#29382f", header: "#394b40", card: "#394b40", accent: "#f5eddd" },
-  { id: "spring", label: "Spring", page: "#F5E0E7", header: "#FFF7F8", card: "#FBF6F7", accent: "#A85A78" },
-  { id: "summer", label: "Summer", page: "#D9EAE5", header: "#2E7975", card: "#FFF3D4", accent: "#98D4D0" },
-  { id: "fall", label: "Fall", page: "#F7E8D5", header: "#A45D3C", card: "#E5AC82", accent: "#D5D2AC" },
-  { id: "winter", label: "Winter", page: "#EDF2F5", header: "#526D8A", card: "#B9D3DF", accent: "#DCD5EB" },
+  { id: "spring", label: "Spring", page: "#f6e6ec", header: "#FFF7F8", card: "#fbf4f6", accent: "#A85A78" },
+  { id: "summer", label: "Summer", page: "#e7f3ef", header: "#2E7975", card: "#fff6e4", accent: "#98D4D0" },
+  { id: "fall", label: "Fall", page: "#f3e6d4", header: "#A45D3C", card: "#fbf3ea", accent: "#7a3e24" },
+  { id: "winter", label: "Winter", page: "#EDF2F5", header: "#526D8A", card: "#dfebf0", accent: "#1c2836" },
 ];
 
 const systemOption: ThemeOption = {
   id: "system",
   label: "System default",
   hint: "Follows this device's light or dark appearance.",
-  page: "#faf7f0",
-  header: "#71c39e",
-  card: "#fcfaf5",
+  page: "#f8f5ec",
+  header: "#3d8277",
+  card: "#dcece1",
   accent: "#173e38",
 };
 
@@ -40,10 +40,9 @@ export function DisplayPreferences() {
   }
 
   return (
-    <section className="preferences" aria-labelledby="preferences-title">
-      <h3 id="preferences-title">Preferences</h3>
-      <fieldset className="display-pref">
-        <legend>Themes</legend>
+    <section className="preferences" aria-labelledby="themes-title">
+      <h3 id="themes-title">Themes</h3>
+      <fieldset className="display-pref" aria-labelledby="themes-title">
         <div className="display-options">
           {options.map((option) => (
             <label key={option.id} className={`display-option ${choice === option.id ? "is-selected" : ""}`}>

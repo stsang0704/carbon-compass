@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type TouchEvent } from "react";
-import { ChartColumn, Compass, UsersRound, type LucideIcon } from "lucide-react";
+import { Bell, ChartColumn, Compass, UsersRound, type LucideIcon } from "lucide-react";
 import { AvatarPortrait } from "./AvatarPortrait";
 import type { AvatarConfig } from "../model/avatar";
 
@@ -12,7 +12,7 @@ const destinations: {
   icon: LucideIcon;
   tabs: string[];
 }[] = [
-  { id: "together", label: "Together", icon: UsersRound, tabs: ["Together"] },
+  { id: "together", label: "Community", icon: UsersRound, tabs: ["Community"] },
   { id: "explore", label: "Explore", icon: Compass, tabs: ["Explore"] },
   { id: "impact", label: "My Impact", icon: ChartColumn, tabs: ["My Footprint"] },
 ];
@@ -23,11 +23,13 @@ type Props = {
   onDestination: (destination: Destination) => void;
   onPane: (destination: Destination, pane: PaneIndex) => void;
   avatar: AvatarConfig;
+  requestCount: number;
   onAccount: () => void;
+  onNotifications: () => void;
   views: Record<Destination, ReactNode[]>;
 };
 
-export function AppShell({ destination, panes, onDestination, onPane, avatar, onAccount, views }: Props) {
+export function AppShell({ destination, panes, onDestination, onPane, avatar, requestCount, onAccount, onNotifications, views }: Props) {
   return (
     <div className="app-shell">
       {destinations.map((item) => (
@@ -43,7 +45,9 @@ export function AppShell({ destination, panes, onDestination, onPane, avatar, on
             onPane={(pane) => onPane(item.id, pane)}
             views={views[item.id]}
             avatar={avatar}
+            requestCount={requestCount}
             onAccount={onAccount}
+            onNotifications={onNotifications}
           />
         </section>
       ))}
@@ -75,14 +79,18 @@ function ViewPair({
   onPane,
   views,
   avatar,
+  requestCount,
   onAccount,
+  onNotifications,
 }: {
   labels: string[];
   pane: PaneIndex;
   onPane: (pane: PaneIndex) => void;
   views: ReactNode[];
   avatar: AvatarConfig;
+  requestCount: number;
   onAccount: () => void;
+  onNotifications: () => void;
 }) {
   const count = labels.length;
   const index = Math.min(Math.max(pane, 0), Math.max(count - 1, 0));
@@ -227,9 +235,24 @@ function ViewPair({
                 inert={!active}
                 aria-hidden={!active}
               >
-                <button className="account-launch" type="button" aria-label="Profile and settings" onClick={onAccount}>
-                  <AvatarPortrait avatar={avatar} />
-                </button>
+                <span className="account-launch-wrap">
+                  <button
+                    className="account-launch notify-launch"
+                    type="button"
+                    aria-label={requestCount > 0 ? `Notifications, ${requestCount} unread` : "Notifications"}
+                    onClick={onNotifications}
+                  >
+                    <Bell size={20} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    {requestCount > 0 ? (
+                      <span className={`notify-badge${requestCount > 9 ? " is-plus" : ""}`}>
+                        {requestCount > 9 ? "9+" : requestCount}
+                      </span>
+                    ) : null}
+                  </button>
+                  <button className="account-launch" type="button" aria-label="Your profile" onClick={onAccount}>
+                    <AvatarPortrait avatar={avatar} />
+                  </button>
+                </span>
                 {view}
               </div>
             );

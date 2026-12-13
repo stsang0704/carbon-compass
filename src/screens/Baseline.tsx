@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HabitControl } from "../components/HabitControl";
 import { PhoneShell } from "../components/PhoneShell";
 import { dietIsComplete } from "../data/diet";
+import { travelIsComplete } from "../data/travel";
 import { blankAnswers, habits } from "../data/habits";
 import { categories } from "../model/types";
 import type { Answers, HabitId } from "../model/types";
@@ -24,7 +25,9 @@ export function Baseline({
   const habit = habits[step];
   const category = categories.find((item) => item.id === habit.category);
   const last = step === habits.length - 1;
-  const blocked = habit.id === "dietShare" && !dietIsComplete(draft.dietShare);
+  const blocked =
+    (habit.id === "dietShare" && !dietIsComplete(draft.dietShare)) ||
+    (habit.id === "milesPerWeek" && draft.travelShare != null && !travelIsComplete(draft.travelShare));
 
   function setValue(value: Answers[HabitId]) {
     setDraft((current) => ({ ...current, [habit.id]: value }));
@@ -49,6 +52,8 @@ export function Baseline({
           value={draft[habit.id]}
           baseline={draft[habit.id]}
           onChange={setValue}
+          answers={draft}
+          onAnswers={setDraft}
           showFeel={false}
         />
       }

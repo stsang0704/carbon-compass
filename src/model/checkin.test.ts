@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { starterAnswers } from "../data/habits";
 import { calculate } from "./calculate";
+import { blankHomeDetails } from "./homeDetails";
 import {
   annualChangeSentence,
   answersForCheckIn,
@@ -99,6 +100,19 @@ describe("monthly check-in snapshots", () => {
     expect(describePercent(progress.percent).direction).toBe("decrease");
     expect(previousCheckIn([september, october], "2026-10")?.month).toBe("2026-09");
     expect(previousCheckIn([september, october], "2026-09")).toBeNull();
+  });
+
+  it("does not treat a later household refinement as an increase against an older check-in", () => {
+    const earlier = buildSnapshot({
+      month: "2026-09",
+      answers: starterAnswers,
+      selectedRecIds: [],
+      reflections: {},
+    });
+    const refined = { ...starterAnswers, homeDetails: blankHomeDetails() };
+    const progress = surveyProgress(refined, [earlier], "2026-08");
+    expect(progress.currentKg).toBeCloseTo(progress.originalKg, 6);
+    expect(describePercent(progress.percent).direction).toBe("same");
   });
 
   it("shows the original survey before any check-in is saved", () => {

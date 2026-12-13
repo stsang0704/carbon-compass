@@ -1,4 +1,5 @@
 import { changedHabitIds as habitDiff, sameAnswer } from "../data/habits";
+import { withInheritedHomeDetails } from "./homeDetails";
 import type { RecId } from "../data/recommendations";
 import { calculate } from "./calculate";
 import { formatCarbon } from "./format";
@@ -93,8 +94,13 @@ export function sameAnswers(left: Answers, right: Answers): boolean {
   return habitOrder.every((id) => sameAnswer(left[id], right[id])) &&
     sameAnswer(left.heatSource, right.heatSource) &&
     sameAnswer(left.showerMinutes, right.showerMinutes) &&
+    sameAnswer(left.homeDetails, right.homeDetails) &&
+    sameAnswer(left.travelShare, right.travelShare) &&
+    sameAnswer(left.vehicleType, right.vehicleType) &&
+    sameAnswer(left.transitType, right.transitType) &&
     sameAnswer(left.insulationFactor, right.insulationFactor) &&
-    sameAnswer(left.secondhandShare, right.secondhandShare);
+    sameAnswer(left.secondhandShare, right.secondhandShare) &&
+    sameAnswer(left.lifestyleDetails, right.lifestyleDetails);
 }
 
 export function annualChangeSentence(fromKg: number, toKg: number): string {
@@ -243,7 +249,7 @@ export function surveyProgress(
     .map((item) => ({
       month: item.month,
       savedAt: item.savedAt ?? null,
-      carbonKg: footprintKg(item.answers),
+      carbonKg: footprintKg(withInheritedHomeDetails(baseline, item.answers)),
       kind: "check-in" as const,
     }));
   const points: ProgressPoint[] = [

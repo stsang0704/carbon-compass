@@ -8,6 +8,9 @@ import {
 import { typicalDietShare } from "../data/diet";
 import { applyDepth, starterAnswers, withOverrides } from "../data/habits";
 import { bestSmallMove, calculate, categorizeHome, replaceAnswer } from "./calculate";
+import { blankHomeDetails } from "./homeDetails";
+import { applyLifestyleChoice, blankLifestyle } from "./lifestyleDetails";
+import { allDrivingShare } from "../data/travel";
 import { lifestyleCompare, shareOfTypicalYear, typicalUsLifestyleKg } from "./compare";
 import { monthCompare, monthKey, previousRecord, upsertMonth } from "./progress";
 import {
@@ -248,6 +251,73 @@ describe("calculate", () => {
     );
   });
 
+  it("splits one weekly distance across modes and leaves old driving profiles unchanged", () => {
+    const legacy = calculate(starterAnswers);
+    const same = calculate({
+      ...starterAnswers,
+      travelShare: { ...allDrivingShare },
+      vehicleType: "gasoline",
+    });
+    expect(same.lines.find((line) => line.id === "driving")?.carbon).toBeCloseTo(
+      legacy.lines.find((line) => line.id === "driving")?.carbon ?? 0,
+      6,
+    );
+    expect(same.byCategory.travel.carbon).toBeCloseTo(legacy.byCategory.travel.carbon, 6);
+    const split = calculate({
+      ...starterAnswers,
+      travelShare: { walking: 25, transit: 25, driving: 25, cycling: 25 },
+      vehicleType: "gasoline",
+      transitType: "bus",
+    });
+    const drive = split.lines.find((line) => line.id === "driving")?.carbon ?? 0;
+    const transit = split.lines.find((line) => line.id === "transit")?.carbon ?? 0;
+    const walk = split.lines.find((line) => line.id === "walking")?.carbon ?? 0;
+    const cycle = split.lines.find((line) => line.id === "cycling")?.carbon ?? 0;
+    expect(walk).toBe(0);
+    expect(cycle).toBe(0);
+    expect(drive).toBeCloseTo((legacy.lines.find((line) => line.id === "driving")?.carbon ?? 0) / 4, 4);
+    expect(drive + transit + walk + cycle).toBeLessThan(legacy.lines.find((line) => line.id === "driving")?.carbon ?? 0);
+    expect(split.lines.find((line) => line.id === "flights")?.carbon).toBeCloseTo(
+      legacy.lines.find((line) => line.id === "flights")?.carbon ?? 0,
+      6,
+    );
+  });
+
+  it("leaves laundry and the dishwasher out until household details are added", () => {
+    const before = calculate(starterAnswers);
+    expect(before.lines.some((line) => line.id === "laundry" || line.id === "dishwasher")).toBe(false);
+    const details = blankHomeDetails();
+    const refined = calculate({ ...starterAnswers, homeDetails: details });
+    expect(refined.lines.find((line) => line.id === "laundry")?.carbon).toBeGreaterThan(0);
+    expect(refined.lines.find((line) => line.id === "dishwasher")?.carbon).toBeGreaterThan(0);
+    const none = calculate({
+      ...starterAnswers,
+      homeDetails: { ...details, dishwasherFrequency: "never" },
+    });
+    const often = calculate({
+      ...starterAnswers,
+      homeDetails: { ...details, laundryFrequency: "daily", dishwasherFrequency: "daily" },
+    });
+    const weekly = calculate({
+      ...starterAnswers,
+      homeDetails: { ...details, laundryFrequency: "weekly", dishwasherFrequency: "weekly" },
+    });
+    expect(often.lines.find((line) => line.id === "laundry")?.carbon).toBeGreaterThan(
+      weekly.lines.find((line) => line.id === "laundry")?.carbon ?? 0,
+    );
+    const assumedShowers = calculate({
+      ...starterAnswers,
+      homeDetails: { ...details, showerMinutes: 8, showersPerWeek: 20 },
+    });
+    expect(assumedShowers.lines.find((line) => line.id === "showers")?.carbon).toBeCloseTo(
+      calculate({ ...starterAnswers, showerMinutes: 8 }).lines.find((line) => line.id === "showers")?.carbon ?? 0,
+      4,
+    );
+    expect(none.lines.find((line) => line.id === "dishwasher")?.carbon).toBe(0);
+    const heating = before.lines.find((line) => line.id === "heating")?.carbon ?? 0;
+    expect(refined.lines.find((line) => line.id === "heating")?.carbon).toBeCloseTo(heating, 6);
+  });
+
   it("converts a carbon reduction into urban trees using the published sequestration factor", () => {
     expect(treesFromCarbonSaved(60)).toBeCloseTo(1, 6);
     expect(treesFromCarbonSaved(120)).toBeCloseTo(2, 6);
@@ -303,5 +373,38 @@ describe("lifestyle comparison and monthly progress", () => {
     expect(prev?.month).toBe("2026-10");
     expect(monthCompare(7600, prev).kind).toBe("less");
     expect(monthKey(new Date("2026-10-17"))).toBe("2026-10");
+  });
+
+  it("prices a saved flight split once and leaves unpriced habits unchanged", () => {
+    const before = calculate(starterAnswers).totals.carbon;
+    const tracked = applyLifestyleChoice(starterAnswers, {
+      ...blankLifestyle(),
+      compost: "often",
+      carpool: "sometimes",
+      clothesRepair: "rarely",
+      carChoice: "diesel",
+    });
+    expect(calculate(tracked).totals.carbon).toBeCloseTo(before, 6);
+    expect(tracked.vehicleType).toBe("gasoline");
+    const split = applyLifestyleChoice(starterAnswers, {
+      ...blankLifestyle(),
+      flightsSplit: true,
+      shortHaulFlights: 1,
+      longHaulFlights: 1,
+    });
+    const priced = calculate(split);
+    const doubled = calculate({ ...split, flightsPerYear: 10 });
+    expect(priced.lines.find((line) => line.id === "flights")?.carbon).toBeCloseTo(
+      doubled.lines.find((line) => line.id === "flights")?.carbon ?? 0,
+      6,
+    );
+    expect(priced.lines.find((line) => line.id === "flights")?.carbon).toBeGreaterThan(0);
+    const none = applyLifestyleChoice({ ...starterAnswers, milesPerWeek: 40, travelShare: null }, {
+      ...blankLifestyle(),
+      carChoice: "none",
+    });
+    const miles = none.milesPerWeek ?? 0;
+    expect(calculate(none).lines.find((line) => line.id === "driving")).toBeUndefined();
+    expect(calculate(none).lines.find((line) => line.id === "walking")?.steps.join(" ")).toContain(String(miles));
   });
 });

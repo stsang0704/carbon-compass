@@ -393,9 +393,11 @@ begin
     if new.parent_id is not null then
       select * into parent from public.story_comments where id = new.parent_id;
       if not found
-         or parent.story_id is distinct from new.story_id
-         or parent.parent_id is not null then
+         or parent.story_id is distinct from new.story_id then
         raise exception 'Replies answer one comment on the same story';
+      end if;
+      if parent.deleted_at is not null then
+        raise exception 'A deleted comment cannot be replied to';
       end if;
     end if;
     return new;

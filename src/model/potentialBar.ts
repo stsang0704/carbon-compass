@@ -42,28 +42,40 @@ export function formatPotentialTonnes(kg: number): string {
   return `${trimTonnes(tonnes, digits)} t`;
 }
 
-/** Before and after labels. Adds a decimal when rounding would hide a real change. */
+/** Before and after labels. Adds decimals when rounding would hide a real change. */
 export function formatPotentialPair(originalKg: number, nextKg: number): { original: string; next: string } {
   const original = finiteKg(originalKg) / 1000;
   const next = finiteKg(nextKg) / 1000;
-  let originalDigits = tonneDigits(original);
-  let nextDigits = tonneDigits(next);
+  const originalBase = tonneDigits(original);
+  const nextBase = tonneDigits(next);
+  let extra = 0;
   while (
-    Math.max(originalDigits, nextDigits) < 2 &&
-    Math.abs(original - next) >= 0.05 &&
-    trimTonnes(original, originalDigits) === trimTonnes(next, nextDigits)
+    extra < 3 &&
+    original !== next &&
+    trimTonnes(original, Math.max(originalBase, extra)) === trimTonnes(next, Math.max(nextBase, extra))
   ) {
-    originalDigits += 1;
-    nextDigits += 1;
+    extra += 1;
   }
   return {
-    original: `${trimTonnes(original, originalDigits)} t`,
-    next: `${trimTonnes(next, nextDigits)} t`,
+    original: `${trimTonnes(original, extra > 0 ? Math.max(originalBase, extra) : originalBase)} t`,
+    next: `${trimTonnes(next, extra > 0 ? Math.max(nextBase, extra) : nextBase)} t`,
   };
 }
 
 export function formatPotentialKg(kg: number): string {
   return Math.round(finiteKg(kg)).toLocaleString("en-US");
+}
+
+/** Savings as a share of the original category. Empty when there is no original footprint or no reduction. */
+export function formatPotentialShare(savingsKg: number, originalKg: number): string {
+  const original = finiteKg(originalKg);
+  const savings = finiteKg(savingsKg);
+  if (original <= 0 || savings <= 0) return "";
+  const raw = Math.min(100, (savings / original) * 100);
+  if (!Number.isFinite(raw) || raw <= 0) return "";
+  const percent = raw >= 10 ? Math.round(raw) : Math.round(raw * 10) / 10;
+  if (percent <= 0) return "";
+  return percent < 0.1 ? "<0.1%" : `${percent}%`;
 }
 
 function finiteKg(kg: number): number {

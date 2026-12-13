@@ -2,8 +2,8 @@ import { barShare } from "../model/checkin";
 import { lifestyleCompare } from "../model/compare";
 import { formatCarbonPerYear } from "../model/format";
 
-export function UsCompareChart({ carbonKg }: { carbonKg: number }) {
-  const compare = lifestyleCompare(carbonKg);
+export function UsCompareChart({ carbonKg, typicalKg }: { carbonKg: number; typicalKg?: number }) {
+  const compare = lifestyleCompare(carbonKg, typicalKg);
   const max = Math.max(carbonKg, compare.typicalKg, 0);
   const yours = formatCarbonPerYear(carbonKg);
   const typical = formatCarbonPerYear(compare.typicalKg);
@@ -16,7 +16,7 @@ export function UsCompareChart({ carbonKg }: { carbonKg: number }) {
         <Bar label="Your estimate" value={yours} share={barShare(carbonKg, max)} tone="yours" />
         <Bar label="Typical U.S. year" value={typical} share={barShare(compare.typicalKg, max)} tone="typical" />
       </div>
-      <p className="us-compare-takeaway">{takeaway(compare.direction, compare.percent)}</p>
+      <p className="us-compare-takeaway">{compare.percentLine}</p>
     </article>
   );
 }
@@ -43,10 +43,4 @@ function Bar({
       </div>
     </div>
   );
-}
-
-function takeaway(direction: "above" | "below" | "near", percent: number): string {
-  if (direction === "near") return "Your estimate is close to this model's typical U.S. year.";
-  const word = direction === "above" ? "above" : "below";
-  return `Your estimate is about ${percent}% ${word} this model's typical U.S. year.`;
 }

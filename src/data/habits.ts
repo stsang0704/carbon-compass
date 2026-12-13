@@ -72,10 +72,10 @@ export const habits: HabitMeta[] = [
   {
     id: "milesPerWeek",
     category: "travel",
-    name: "Driving",
-    question: "About how many miles do you drive in a week?",
-    detail: "Your own car. Rides you take as a passenger can count if you want them in.",
-    why: "A typical US gasoline car emits about 0.39 kg of CO2e every mile, almost all of it from the fuel. Fewer miles is a direct cut. An electric car is not in this version.",
+    name: "Everyday travel",
+    question: "How far do you travel in a typical week?",
+    detail: "Enter miles, excluding flights. Then split that same distance by how you cover it. The percentages are shares of miles, not extra trips.",
+    why: "Walking and cycling add no fuel here. A bus, train, gasoline car, hybrid, and electric car each use a different per-mile factor. The same weekly distance is split once, so it is not also counted as extra driving.",
     control: { type: "entry", suffix: "miles a week" },
   },
   {
@@ -129,6 +129,9 @@ export const starterAnswers: Answers = {
   dietShare: { ...typicalDietShare },
   foodWaste: "sometimes",
   milesPerWeek: assumptions.typicalMilesPerWeek,
+  travelShare: null,
+  vehicleType: "gasoline",
+  transitType: "bus",
   flightsPerYear: assumptions.typicalFlightsPerYear,
   homeType: "Small house",
   heatSource: "gas",
@@ -136,14 +139,19 @@ export const starterAnswers: Answers = {
   clothesPerSeason: assumptions.typicalClothesPerSeason,
   ordersPerMonth: assumptions.typicalOrdersPerMonth,
   showerMinutes: null,
+  homeDetails: null,
   insulationFactor: 1,
   secondhandShare: 0,
+  lifestyleDetails: null,
 };
 
 export const blankAnswers: Answers = {
   dietShare: { ...emptyDietShare },
   foodWaste: "sometimes",
   milesPerWeek: null,
+  travelShare: { walking: 0, transit: 0, driving: 0, cycling: 0 },
+  vehicleType: "gasoline",
+  transitType: "bus",
   flightsPerYear: null,
   homeType: "",
   heatSource: "gas",
@@ -151,8 +159,10 @@ export const blankAnswers: Answers = {
   clothesPerSeason: null,
   ordersPerMonth: null,
   showerMinutes: null,
+  homeDetails: null,
   insulationFactor: 1,
   secondhandShare: 0,
+  lifestyleDetails: null,
 };
 
 export function habitMeta(id: HabitId): HabitMeta {
@@ -311,11 +321,18 @@ export function overridesFor(baseline: Answers, scenario: Answers): Partial<Answ
   if (!sameAnswer(baseline.showerMinutes, scenario.showerMinutes)) {
     overrides.showerMinutes = scenario.showerMinutes;
   }
+  if (!sameAnswer(baseline.homeDetails, scenario.homeDetails)) overrides.homeDetails = scenario.homeDetails;
+  if (!sameAnswer(baseline.travelShare, scenario.travelShare)) overrides.travelShare = scenario.travelShare;
+  if (!sameAnswer(baseline.vehicleType, scenario.vehicleType)) overrides.vehicleType = scenario.vehicleType;
+  if (!sameAnswer(baseline.transitType, scenario.transitType)) overrides.transitType = scenario.transitType;
   if (!sameAnswer(baseline.insulationFactor, scenario.insulationFactor)) {
     overrides.insulationFactor = scenario.insulationFactor;
   }
   if (!sameAnswer(baseline.secondhandShare, scenario.secondhandShare)) {
     overrides.secondhandShare = scenario.secondhandShare;
+  }
+  if (!sameAnswer(baseline.lifestyleDetails, scenario.lifestyleDetails)) {
+    overrides.lifestyleDetails = scenario.lifestyleDetails;
   }
   return overrides;
 }

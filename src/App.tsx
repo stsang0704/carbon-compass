@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell, type Destination, type PaneIndex } from "./components/AppShell";
 import { overridesFor } from "./data/habits";
 import { applyRecommendations, type RecId } from "./data/recommendations";
 import { monthKey } from "./model/progress";
-import type { CheckInSnapshot } from "./model/checkin";
+import { latestAnswers, type CheckInSnapshot } from "./model/checkin";
+import { exploreLifestyle } from "./model/homeDetails";
 import { Account } from "./screens/Account";
 import { AuthGate, AuthStatus, ResetPassword } from "./screens/AuthGate";
 import { Baseline } from "./screens/Baseline";
@@ -12,21 +13,36 @@ import { Compass } from "./screens/Compass";
 import { Explore, type ExploreFocus } from "./screens/Explore";
 import { Methodology } from "./screens/Methodology";
 import { MonthRecap } from "./screens/MonthRecap";
+import { FindFriends } from "./screens/FindFriends";
+import { Friends } from "./screens/Friends";
+import { Notifications } from "./screens/Notifications";
+import { MemberProfile } from "./screens/MemberProfile";
+import { MyActivity } from "./screens/MyActivity";
 import { Together } from "./screens/Together";
 import { Welcome } from "./screens/Welcome";
 import { defaultAvatar } from "./model/avatar";
+import { publicAuthorName } from "./model/recapShare";
+import { visibleName } from "./model/username";
 import { fetchAccount, saveFootprint } from "./state/accountData";
+import { syncCollectiveContributions } from "./state/collectiveImpact";
+import { isProfileUserId, syncCommunityIdentity } from "./state/communityProfiles";
+import { unreadNotificationCount } from "./state/notifications";
 import { useAuth } from "./state/auth";
 import { clearProfile, loadProfile, recordCheckIn, saveProfile, scenarioOf, withMonthRecord } from "./state/profile";
 import type { Profile } from "./state/profile";
-import type { Answers, Category } from "./model/types";
+import type { Answers, Category, HomeDetails } from "./model/types";
 
 type Screen =
   | { name: "welcome" }
   | { name: "baseline"; editing: boolean }
   | { name: "app" }
   | { name: "check-in" }
-  | { name: "account" };
+  | { name: "account" }
+  | { name: "profile"; userId: string }
+  | { name: "friends" }
+  | { name: "find-friends" }
+  | { name: "notifications" }
+  | { name: "activity" };
 
 const initialPanes: Record<Destination, PaneIndex> = {
   together: 0,
@@ -49,6 +65,15 @@ export function App() {
   const [methodFocus, setMethodFocus] = useState<string | null>(null);
   const [methodOpen, setMethodOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
+  const [recapMonth, setRecapMonth] = useState<string | null>(null);
+  const [settingsBack, setSettingsBack] = useState<"app" | "profile">("app");
+  const [communityRefresh, setCommunityRefresh] = useState(0);
+  const [requestCount, setRequestCount] = useState(0);
+  const [commentFocus, setCommentFocus] = useState<string | null>(null);
+  const clearCommentFocus = useCallback(() => setCommentFocus(null), []);
+  const [profileBack, setProfileBack] = useState<"app" | "friends" | "find" | "notifications">("app");
+  const [findBack, setFindBack] = useState<"app" | "friends">("friends");
+  const feedScroll = useRef(0);
   const seenUser = useRef<string | null | undefined>(undefined);
   const [entry, setEntry] = useState<"login" | "signup" | null>(null);
   const [entryUser, setEntryUser] = useState<string | null>(userId ?? null);
@@ -86,7 +111,10 @@ export function App() {
         next = loadProfile();
       }
       if (cancel) return;
-      if (next) saveProfile(next);
+      if (next) {
+        saveProfile(next);
+        void syncCollectiveContributions(userId, next.baseline, next.checkIns);
+      }
       setProfile(next);
       setScreen((current) => {
         if (current.name === "baseline" || current.name === "check-in" || current.name === "account") return current;
@@ -98,6 +126,13 @@ export function App() {
       cancel = true;
     };
   }, [ready, configured, userId]);
+
+  useEffect(() => {
+    if (!userId || !profile) return;
+    const raw = session?.user.user_metadata?.display_name;
+    const displayName = typeof raw === "string" && !raw.includes("@") ? raw.trim() : "";
+    void syncCommunityIdentity({ userId, displayName, avatar: profile.avatar ?? defaultAvatar() });
+  }, [userId, profile?.avatar, session]);
 
   useEffect(() => {
     if (!profile || !accountReady || !userId) return;
@@ -180,8 +215,84 @@ export function App() {
     });
   }
 
+  function rememberFeed() {
+    const pane = document.querySelector('.destination[aria-label="Community"] .view-pane');
+    if (pane instanceof HTMLElement) feedScroll.current = pane.scrollTop;
+  }
+
+  function openMember(id: string, back: "app" | "friends" | "find" | "notifications" = "app") {
+    if (!isProfileUserId(id)) return;
+    rememberFeed();
+    setProfileBack(back);
+    setScreen({ name: "profile", userId: id });
+  }
+
+  function closeProfile() {
+    if (profileBack === "friends") setScreen({ name: "friends" });
+    else if (profileBack === "find") setScreen({ name: "find-friends" });
+    else if (profileBack === "notifications") setScreen({ name: "notifications" });
+    else setScreen({ name: "app" });
+  }
+
+  function refreshFriendAlert() {
+    void unreadNotificationCount().then((result) => {
+      if (!result.error) setRequestCount(result.count);
+    });
+  }
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancel = false;
+    function load() {
+      void unreadNotificationCount().then((result) => {
+        if (!cancel && !result.error) setRequestCount(result.count);
+      });
+    }
+    load();
+    function onFocus() {
+      if (document.visibilityState === "hidden") return;
+      load();
+    }
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      cancel = true;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [userId]);
+
+  function refineLifestyle(patch: Partial<Answers>) {
+    setProfile((current) => {
+      if (!current) return current;
+      const baseline = { ...current.baseline, ...patch };
+      const mixed = applyRecommendations(baseline, current.selectedRecIds);
+      if (userId) void syncCollectiveContributions(userId, baseline, current.checkIns);
+      return { ...current, baseline, overrides: overridesFor(baseline, mixed) };
+    });
+  }
+
+  function refineHomeDetails(details: HomeDetails) {
+    setProfile((current) => {
+      if (!current) return current;
+      const baseline = {
+        ...current.baseline,
+        homeDetails: details,
+        showerMinutes: details.showerMinutes ?? current.baseline.showerMinutes,
+      };
+      const mixed = applyRecommendations(baseline, current.selectedRecIds);
+      if (userId) void syncCollectiveContributions(userId, baseline, current.checkIns);
+      return { ...current, baseline, overrides: overridesFor(baseline, mixed) };
+    });
+  }
+
   function saveCheckIn(snapshot: CheckInSnapshot) {
-    setProfile((current) => (current ? recordCheckIn(current, snapshot) : current));
+    setProfile((current) => {
+      if (!current) return current;
+      const next = recordCheckIn(current, snapshot);
+      if (userId) void syncCollectiveContributions(userId, next.baseline, next.checkIns);
+      return next;
+    });
   }
 
   if (!ready) return <AuthStatus label="Loading…" />;
@@ -201,7 +312,7 @@ export function App() {
             email={session.user.email ?? ""}
             profile={profile}
             onProfileChange={setProfile}
-            onBack={() => setScreen({ name: "app" })}
+            onBack={() => setScreen(settingsBack === "profile" ? { name: "profile", userId } : { name: "app" })}
             onLoggedOut={() => {
               setProfile(null);
               setScreen({ name: "welcome" });
@@ -229,7 +340,13 @@ export function App() {
             setPanes((current) => ({ ...current, [nextDestination]: pane }))
           }
           avatar={profile.avatar ?? defaultAvatar()}
-          onAccount={() => setScreen({ name: "account" })}
+          requestCount={requestCount}
+          onNotifications={() => setScreen({ name: "notifications" })}
+          onAccount={() => {
+            rememberFeed();
+            setProfileBack("app");
+            setScreen({ name: "profile", userId });
+          }}
           views={{
             together: [
               <Together
@@ -237,18 +354,26 @@ export function App() {
                 selected={selected}
                 onTry={toggleRec}
                 avatar={profile.avatar ?? defaultAvatar()}
+                refreshKey={communityRefresh}
                 onBrowse={(category) => {
                   setBrowseCategory(category);
                   openExplore("browse");
                 }}
+                restoreScroll={feedScroll.current}
+                onOpenProfile={openMember}
+                onFindFriends={() => {
+                  setFindBack("app");
+                  setScreen({ name: "find-friends" });
+                }}
+                focusStoryId={commentFocus}
+                onFocusStoryHandled={clearCommentFocus}
               />,
             ],
             explore: [
               <Explore
                 key="explore"
                 category={browseCategory}
-                baseline={profile.baseline}
-                scenario={scenario}
+                baseline={exploreLifestyle(profile.baseline, latestAnswers(profile.baseline, profile.checkIns))}
                 selected={selected}
                 focus={exploreFocus}
                 focusNonce={exploreJump}
@@ -269,7 +394,10 @@ export function App() {
                 baselineMonth={profile.baselineMonth}
                 onEdit={() => setScreen({ name: "baseline", editing: true })}
                 onCheckIn={() => setScreen({ name: "check-in" })}
-                onOpenRecap={() => setRecapOpen(true)}
+                onOpenRecap={() => {
+                  setRecapMonth(null);
+                  setRecapOpen(true);
+                }}
                 sourcesOpen={sourcesOpen}
                 onSourcesOpenChange={setSourcesOpen}
               />,
@@ -291,11 +419,94 @@ export function App() {
           baselineMonth={profile.baselineMonth}
           checkIns={profile.checkIns}
           userId={userId}
+          authorName={publicAuthorName(visibleName(session.user.user_metadata?.display_name, session.user.user_metadata?.username))}
+          avatar={profile.avatar ?? defaultAvatar()}
           onClose={() => setRecapOpen(false)}
           onExplore={() => {
             setRecapOpen(false);
             openExplore("browse");
           }}
+          throughMonth={recapMonth}
+          onPublished={() => {
+            setCommunityRefresh((current) => current + 1);
+            setDestination("together");
+            setPanes((current) => ({ ...current, together: 0 }));
+            setRecapOpen(false);
+          }}
+        />
+      ) : null}
+      {screen.name === "profile" && profile && !recapOpen ? (
+        <MemberProfile
+          viewerId={userId}
+          profileId={screen.userId}
+          displayName={typeof session.user.user_metadata?.display_name === "string" ? session.user.user_metadata.display_name : ""}
+          avatar={profile.avatar ?? defaultAvatar()}
+          joinedAt={session.user.created_at ?? null}
+          onAvatarChange={async (next) => {
+            const updated = { ...profile, avatar: next };
+            const saveError = await saveFootprint(userId, updated);
+            if (saveError) return saveError;
+            saveProfile(updated);
+            setProfile(updated);
+            const raw = session.user.user_metadata?.display_name;
+            const displayName = typeof raw === "string" && !raw.includes("@") ? raw.trim() : "";
+            await syncCommunityIdentity({ userId, displayName, avatar: next });
+            return null;
+          }}
+          onBack={closeProfile}
+          onActivity={() => setScreen({ name: "activity" })}
+          onFriends={() => setScreen({ name: "friends" })}
+          onFriendshipChange={refreshFriendAlert}
+          onSettings={() => {
+            setSettingsBack("profile");
+            setScreen({ name: "account" });
+          }}
+          onOpenProfile={(id) => openMember(id, profileBack)}
+        />
+      ) : null}
+      {screen.name === "notifications" && userId ? (
+        <Notifications
+          onBack={() => setScreen({ name: "app" })}
+          onOpenProfile={(id) => openMember(id, "notifications")}
+          onOpenStory={(storyId) => {
+            setCommentFocus(storyId);
+            setDestination("together");
+            setPanes((current) => ({ ...current, together: 0 }));
+            setScreen({ name: "app" });
+          }}
+          onChanged={refreshFriendAlert}
+        />
+      ) : null}
+      {screen.name === "friends" && userId ? (
+        <Friends
+          onBack={() => setScreen({ name: "profile", userId })}
+          onFind={() => {
+            setFindBack("friends");
+            setScreen({ name: "find-friends" });
+          }}
+          onOpenProfile={(id) => openMember(id, "friends")}
+          onChanged={refreshFriendAlert}
+        />
+      ) : null}
+      {screen.name === "find-friends" ? (
+        <FindFriends
+          onBack={() => setScreen(findBack === "app" ? { name: "app" } : { name: "friends" })}
+          onOpenProfile={(id) => openMember(id, "find")}
+          onChanged={refreshFriendAlert}
+        />
+      ) : null}
+      {screen.name === "activity" && profile && !recapOpen ? (
+        <MyActivity
+          userId={userId}
+          avatar={profile.avatar ?? defaultAvatar()}
+          checkIns={profile.checkIns}
+          baselineMonth={profile.baselineMonth}
+          onBack={() => setScreen({ name: "profile", userId })}
+          onOpenRecap={(month) => {
+            setRecapMonth(month);
+            setRecapOpen(true);
+          }}
+          onOpenProfile={openMember}
         />
       ) : null}
       {screen.name === "check-in" && profile ? (
@@ -303,6 +514,8 @@ export function App() {
           baseline={profile.baseline}
           checkIns={profile.checkIns}
           onSave={saveCheckIn}
+          onRefine={refineHomeDetails}
+          onRefineLifestyle={refineLifestyle}
           onBack={() => openView("impact", 0)}
           onDone={() => openView("impact", 0)}
         />

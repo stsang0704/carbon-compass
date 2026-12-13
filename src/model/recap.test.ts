@@ -44,7 +44,7 @@ describe("month in review story", () => {
     expect(story.journey.narrative).toMatch(/estimated year/i);
     expect(story.journey.changeFigure).toMatch(/%$/);
     expect(story.progress.actions).toEqual([]);
-    expect(story.progress.answers.some((answer) => answer.name === "Driving")).toBe(true);
+    expect(story.progress.answers.some((answer) => answer.name === "Everyday travel")).toBe(true);
   });
 
   it("compares annualized check-ins and keeps a higher year supportive", () => {
@@ -71,7 +71,7 @@ describe("month in review story", () => {
     expect(story.journey.narrative).toMatch(/not a verdict/i);
     expect(story.journey.narrative).not.toMatch(/congratulations|well done|you saved/i);
     expect(story.progress.actions.map((action) => action.title)).toEqual(["Try a plant-based meal"]);
-    expect(story.progress.answers.some((answer) => answer.name === "Driving")).toBe(true);
+    expect(story.progress.answers.some((answer) => answer.name === "Everyday travel")).toBe(true);
     expect(story.progress.community).toMatch(/1 post/i);
     expect(story.progress.narrative).toMatch(/not a measured saving/i);
   });

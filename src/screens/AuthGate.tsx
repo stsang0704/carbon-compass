@@ -3,6 +3,9 @@ import { Leaf } from "lucide-react";
 import { BrandLockup } from "../components/Illustrations";
 import { PhoneShell } from "../components/PhoneShell";
 import { supabase } from "../lib/supabase";
+import { checkUsernameAvailable } from "../state/communityProfiles";
+import { normalizeUsername, usernameError } from "../model/username";
+import { signInWithIdentifier } from "../state/signIn";
 import { useAuth } from "../state/auth";
 
 type View = "login" | "signup" | "forgot" | "check-email";
@@ -129,25 +132,33 @@ function LoginForm({
   onSignup: () => void;
   onForgot: () => void;
 }) {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!supabase) return;
     setBusy(true);
     setError("");
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const signInError = await signInWithIdentifier(identifier, password);
     setBusy(false);
-    if (!signInError) return;
-    setError(signInError.message === "Email not confirmed" ? "Confirm your email before logging in. Check your inbox for the link." : signInError.message);
+    if (signInError) setError(signInError);
   }
 
   return (
     <form className="auth-form" onSubmit={onSubmit}>
-      <EmailField value={email} onChange={setEmail} />
+      <label>
+        Username or email
+        <input
+          className="auth-field"
+          type="text"
+          autoComplete="username"
+          required
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+        />
+      </label>
       <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
       {notice ? <p className="auth-note">{notice}</p> : null}
       {error ? <p className="auth-error">{error}</p> : null}
@@ -173,33 +184,44 @@ function SignupForm({
   onSent: () => void;
   onLogin: () => void;
 }) {
-  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
-    const name = displayName.trim();
-    if (!name) {
-      setError("Add a display name.");
+    const format = usernameError(username);
+    if (format || !normalizeUsername(username)) {
+      setError(format || "Choose a username.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Those passwords don't match.");
       return;
     }
     setBusy(true);
     setError("");
+    const available = await checkUsernameAvailable(username);
+    if (available) {
+      setBusy(false);
+      setError(available);
+      return;
+    }
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       options: {
-        data: { display_name: name },
+        data: { username: normalizeUsername(username) },
         emailRedirectTo: window.location.origin,
       },
     });
     setBusy(false);
     if (signUpError) {
-      setError(signUpError.message);
+      setError(/username|unique|duplicate/i.test(signUpError.message) ? "That username is unavailable." : signUpError.message);
       return;
     }
     if (data.user && data.user.identities && data.user.identities.length === 0) {
@@ -212,19 +234,38 @@ function SignupForm({
   return (
     <form className="auth-form" onSubmit={onSubmit}>
       <label>
-        Display name
+        Username
         <input
           className="auth-field"
           type="text"
-          autoComplete="nickname"
-          maxLength={40}
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          minLength={3}
+          maxLength={20}
           required
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
         />
       </label>
       <EmailField value={email} onChange={setEmail} />
       <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
+      <label>
+        Confirm password
+        <input
+          className="auth-field"
+          type="password"
+          autoComplete="new-password"
+          minLength={6}
+          required
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+        />
+      </label>
+      <p className="quiet">
+        Creating an account includes you in collective impact. Carbon Compass combines estimated savings and shows only the total, once at least five people take part. Your name, answers, and footprint stay private. You can opt out in Settings.
+      </p>
       {error ? <p className="auth-error">{error}</p> : null}
       <button className="btn-primary" type="submit" disabled={disabled || busy}>
         {busy ? "Creating account…" : "Create account"}
@@ -318,7 +359,7 @@ function heading(view: View) {
 }
 
 function lede(view: View) {
-  if (view === "signup") return "Use your email, a password, and the name you want on your profile.";
+  if (view === "signup") return "Choose a username, your email, and a password.";
   if (view === "forgot") return "We’ll email you a link to choose a new password.";
   if (view === "check-email") return "Confirm your address before you sign in.";
   return "Log in to open your footprint. Small changes, measurable impact.";

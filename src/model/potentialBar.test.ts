@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPotentialKg, formatPotentialPair, formatPotentialTonnes, potentialCategoryBar } from "./potentialBar";
+import { formatPotentialKg, formatPotentialPair, formatPotentialShare, formatPotentialTonnes, potentialCategoryBar } from "./potentialBar";
 
 describe("potential category bar", () => {
   it("fills the original footprint with the new footprint and the reduction", () => {
@@ -47,5 +47,11 @@ describe("potential category bar", () => {
     expect(formatPotentialPair(14122, 777)).toEqual({ original: "14 t", next: "0.78 t" });
     expect(formatPotentialPair(28065, 27805)).toEqual({ original: "28.1 t", next: "27.8 t" });
     expect(formatPotentialPair(7793, 7793)).toEqual({ original: "7.8 t", next: "7.8 t" });
+    expect(formatPotentialPair(28000, 27960)).toEqual({ original: "28 t", next: "27.96 t" });
+    expect(formatPotentialPair(28020, 28000)).toEqual({ original: "28.02 t", next: "28 t" });
+    expect(formatPotentialShare(1405, 14000)).toBe("10%");
+    expect(formatPotentialShare(702, 14000)).toBe("5%");
+    expect(formatPotentialShare(0, 14000)).toBe("");
+    expect(formatPotentialShare(10, 0)).toBe("");
   });
 });

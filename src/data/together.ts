@@ -534,7 +534,7 @@ export const samplePosts: SamplePost[] = [
   },
 ];
 
-/** Demonstration figures for the Together homepage. Not a calculate() result. */
+/** Old demonstration figures. Do not render these. Collective totals come from opted-in check-ins. */
 export const sampleHome = {
   friends: 12,
   moreFriends: 9,

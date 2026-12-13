@@ -1,4 +1,4 @@
-import { Car } from "lucide-react";
+import { Car, TreeDeciduous } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { factors, published, usPerCapitaKgCo2e } from "../data/factors";
 import { lifestyleCompare, typicalUsLifestyleKg } from "../model/compare";
@@ -51,6 +51,8 @@ export function SourceSheet({
     savedKg !== undefined && !omitRecommendationNotes ? "saved-compare" : null,
     ...footprint.lines.map((line) => line.id),
     "driving-equivalencies",
+    "travel-recommendations",
+    "tree-equivalencies",
   ].filter((id): id is string => Boolean(id));
   const [openIds, setOpenIds] = useState<string[]>(() =>
     focusId && sectionIds.includes(focusId) ? [focusId] : sectionIds.length === 1 ? sectionIds : [],
@@ -131,6 +133,26 @@ export function SourceSheet({
         onToggle={(open) => toggleSection("driving-equivalencies", open)}
       >
         <DrivingEquivalencies />
+      </MethodSection>
+      <MethodSection
+        anchorPrefix={anchorPrefix}
+        id="travel-recommendations"
+        title="Travel recommendations"
+        icon={<Car size={22} strokeWidth={1.75} />}
+        open={openIds.includes("travel-recommendations")}
+        onToggle={(open) => toggleSection("travel-recommendations", open)}
+      >
+        <TravelRecommendations />
+      </MethodSection>
+      <MethodSection
+        anchorPrefix={anchorPrefix}
+        id="tree-equivalencies"
+        title="Tree equivalencies"
+        icon={<TreeDeciduous size={22} strokeWidth={1.75} />}
+        open={openIds.includes("tree-equivalencies")}
+        onToggle={(open) => toggleSection("tree-equivalencies", open)}
+      >
+        <TreeEquivalencies />
       </MethodSection>
     </>
   );
@@ -340,6 +362,49 @@ function SavedCompare({ savedKg }: { savedKg: number }) {
   );
 }
 
+function TravelRecommendations() {
+  return (
+    <article className="calc">
+      <p className="quiet">
+        Numbered travel actions change the miles or flights already in the year. The survey does not ask cabin
+        class, tire pressure, driving style, cargo weight, fuel economy, which trips are for work, or where a vacation
+        goes. Those ideas stay qualitative and do not change Your Potential Savings.
+      </p>
+      <h4 className="method-label">How a numbered action is calculated</h4>
+      <ul className="steps">
+        <li>Combining errands multiplies the miles you still drive by 0.85.</li>
+        <li>Walking or cycling removes 10 driving miles a week. Those miles add no fuel.</li>
+        <li>
+          Using the bus more often moves 10 miles a week onto a bus. Replacing regular journeys moves half the miles
+          you still drive. The gasoline-car factor is 0.393 kg CO2e per mile. The bus factor stays in the year, so the
+          mile counter drops only by the difference.
+        </li>
+        <li>
+          One fewer domestic flight removes one 2,000-passenger-mile round trip, the medium-haul distance already used
+          for every flight in the survey.
+        </li>
+        <li>
+          One fewer short-haul flight removes 500 passenger-miles at the short-haul factor, 250 miles each way. One
+          fewer long-haul flight removes 4,600 passenger-miles at the long-haul factor, 2,300 miles each way. Neither
+          can remove more carbon than the flights you entered.
+        </li>
+        <li>
+          Replacing that short flight with rail keeps the national-average intercity rail emissions for the same 500
+          passenger-miles. It is not added on top of skipping the short flight.
+        </li>
+      </ul>
+      <h4 className="method-label">Sources and assumptions</h4>
+      <FactorCard id="vehicle-carbon" />
+      <FactorCard id="bus-travel" />
+      <FactorCard id="flight-carbon" />
+      <FactorCard id="flight-distance" />
+      <FactorCard id="short-haul" />
+      <FactorCard id="long-haul" />
+      <FactorCard id="rail-travel" />
+    </article>
+  );
+}
+
 function DrivingEquivalencies() {
   const perMile = published.vehicleKgCo2ePerMile;
   const factor = factors["driving-equivalent"];
@@ -362,6 +427,41 @@ function DrivingEquivalencies() {
       <p className="disclaimer">
         Driving equivalencies are illustrative comparisons, not actual miles of driving avoided. Values are
         estimates based on average U.S. gasoline-powered passenger vehicles.
+      </p>
+      <a className="method-source" href={factor.url} target="_blank" rel="noreferrer">
+        Open the source
+      </a>
+    </article>
+  );
+}
+
+function TreeEquivalencies() {
+  const perTree = published.urbanTreeKgCo2ePerYear;
+  const factor = factors["urban-tree"];
+  const perTreeLabel = plainNumber(perTree, 0);
+  return (
+    <article className="calc">
+      <h4 className="method-label">Source</h4>
+      <p className="quiet">
+        U.S. Environmental Protection Agency (EPA), Greenhouse Gas Equivalencies Calculator, “Number of urban
+        tree seedlings grown for 10 years.”
+      </p>
+      <h4 className="method-label">Conversion factor</h4>
+      <p className="method-factor">0.060 metric tons CO₂</p>
+      <p className="method-factor-note">per urban tree planted per year ({perTreeLabel} kg CO₂).</p>
+      <h4 className="method-label">Calculation</h4>
+      <p className="method-formula">Tree equivalent = kg CO₂e saved together ÷ {perTreeLabel}</p>
+      <p className="quiet">
+        The result is rounded to the nearest whole tree. EPA’s 0.060 metric ton figure is the annual average for a
+        medium-growth coniferous or deciduous tree in a U.S. city, weighted by how likely that tree is to survive and
+        by the mix of those trees in urban plantings, over ten years of growth.
+      </p>
+      <h4 className="method-label">Limitations</h4>
+      <p className="disclaimer">
+        This is a comparison, not trees planted and not carbon physically removed. It uses an annual CO₂ rate, not ten
+        years of uptake added together, and the community total is estimated CO₂e. It leaves out shade and energy
+        savings, and it is not a forest, offset, or reforestation estimate. Placeholder community figures are not part
+        of this calculation.
       </p>
       <a className="method-source" href={factor.url} target="_blank" rel="noreferrer">
         Open the source

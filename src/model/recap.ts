@@ -15,6 +15,7 @@ import {
   type ReflectionChoice,
 } from "./checkin";
 import { calculate } from "./calculate";
+import { withInheritedHomeDetails } from "./homeDetails";
 import { formatCarbonPerYear } from "./format";
 import { monthLabel } from "./progress";
 import type { Answers, Category, HabitId } from "./types";
@@ -94,12 +95,13 @@ export function buildRecapStory(input: {
 }): RecapStory {
   const latest = latestCheckIn(input.checkIns);
   const previous = latest ? previousCheckIn(input.checkIns, latest.month) : null;
-  const answers = latest?.answers ?? input.baseline;
+  const answers = withInheritedHomeDetails(input.baseline, latest?.answers ?? input.baseline);
   const month = latest?.month ?? validMonth(input.baselineMonth);
   const latestKg = footprintKg(answers);
   const journey = journeyChapter({
     latestKg,
     previous,
+    previousKg: previous ? footprintKg(withInheritedHomeDetails(input.baseline, previous.answers)) : null,
     hasCheckIn: Boolean(latest),
     baselineKg: footprintKg(input.baseline),
     baselineMonth: validMonth(input.baselineMonth),
@@ -119,6 +121,7 @@ export function buildRecapStory(input: {
 function journeyChapter(input: {
   latestKg: number;
   previous: CheckInSnapshot | null;
+  previousKg: number | null;
   hasCheckIn: boolean;
   baselineKg: number;
   baselineMonth: string;
@@ -141,7 +144,7 @@ function journeyChapter(input: {
   if (input.previous) {
     return comparedJourney(
       input.latestKg,
-      footprintKg(input.previous.answers),
+      input.previousKg ?? footprintKg(input.previous.answers),
       `your ${monthLabel(input.previous.month)} estimate`,
       "Earlier estimate",
     );

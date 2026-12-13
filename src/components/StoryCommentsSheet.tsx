@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AvatarPortrait } from "./AvatarPortrait";
 import type { AvatarConfig } from "../model/avatar";
+import { fetchPublicProfiles, isProfileUserId } from "../state/communityProfiles";
 import {
   addStoryComment,
   deleteStoryComment,
   groupComments,
+  mentionHandle,
   updateStoryComment,
   type StoryComment,
   type StoryThread,
@@ -21,6 +23,8 @@ type Props = {
   loadError: string | null;
   onClose: () => void;
   onLiveChange: (comments: StoryComment[]) => void;
+  onOpenAuthor?: (authorId: string) => void;
+  authorAvatars?: Record<string, AvatarConfig>;
 };
 
 export function StoryCommentsSheet({
@@ -33,6 +37,8 @@ export function StoryCommentsSheet({
   loadError,
   onClose,
   onLiveChange,
+  onOpenAuthor,
+  authorAvatars,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<StoryComment | null>(null);
@@ -41,9 +47,36 @@ export function StoryCommentsSheet({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const threads = groupComments(live.filter((comment) => comment.storyId === storyId));
-  const shell = document.querySelector('.destination[aria-label="Together"]');
+  const [handles, setHandles] = useState<Record<string, string>>({});
+  const storyComments = live.filter((comment) => comment.storyId === storyId);
+  const threads = groupComments(storyComments);
+  const lookup = new Map(storyComments.map((comment) => [comment.id, comment]));
+  const shell = document.querySelector('.destination[aria-label="Community"]');
   const canReply = Boolean(userId);
+  const authorKey = [...new Set(storyComments.map((comment) => comment.authorId))].filter(isProfileUserId).sort().join("|");
+
+  useEffect(() => {
+    const ids = authorKey.split("|").filter(Boolean);
+    if (ids.length === 0) return;
+    let cancel = false;
+    void fetchPublicProfiles(ids).then((result) => {
+      if (cancel || result.error) return;
+      const next: Record<string, string> = {};
+      for (const card of result.profiles) {
+        if (card.username) next[card.id] = card.username;
+      }
+      setHandles(next);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [authorKey]);
+
+  useEffect(() => {
+    if (!replyTo) return;
+    const current = live.find((comment) => comment.id === replyTo.id && comment.storyId === storyId);
+    if (!current || current.deletedAt) setReplyTo(null);
+  }, [live, replyTo, storyId]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -102,6 +135,7 @@ export function StoryCommentsSheet({
     }
     const saved = result.comment;
     onLiveChange(live.map((comment) => (comment.id === id ? saved : comment)));
+    if (replyTo?.id === id) setReplyTo(null);
     setConfirmDeleteId(null);
   }
 
@@ -140,6 +174,8 @@ export function StoryCommentsSheet({
                 thread={thread}
                 userId={userId}
                 avatar={avatar}
+                authorAvatars={authorAvatars}
+                onOpenAuthor={onOpenAuthor}
                 canReply={canReply}
                 onReply={setReplyTo}
                 editingId={editingId}
@@ -155,6 +191,8 @@ export function StoryCommentsSheet({
                 onSaveEdit={saveEdit}
                 onAskDelete={setConfirmDeleteId}
                 onDelete={remove}
+                handles={handles}
+                lookup={lookup}
               />
             ))}
           </div>
@@ -162,7 +200,7 @@ export function StoryCommentsSheet({
         <form className="story-composer" onSubmit={submit}>
           {replyTo ? (
             <p className="story-replying">
-              Replying to {replyTo.deletedAt ? "a deleted comment" : replyTo.authorName}
+              <span>Replying to @{mentionHandle(replyTo, handles)}</span>
               <button className="text-button" type="button" onClick={() => setReplyTo(null)}>
                 Cancel
               </button>
@@ -194,6 +232,8 @@ function CommentThread({
   thread,
   userId,
   avatar,
+  authorAvatars,
+  onOpenAuthor,
   canReply,
   onReply,
   editingId,
@@ -205,10 +245,14 @@ function CommentThread({
   onSaveEdit,
   onAskDelete,
   onDelete,
+  handles,
+  lookup,
 }: {
   thread: StoryThread;
   userId: string | null;
   avatar?: AvatarConfig | null;
+  authorAvatars?: Record<string, AvatarConfig>;
+  onOpenAuthor?: (authorId: string) => void;
   canReply?: boolean;
   onReply?: (comment: StoryComment) => void;
   editingId?: string | null;
@@ -220,43 +264,43 @@ function CommentThread({
   onSaveEdit?: (id: string) => void;
   onAskDelete?: (id: string | null) => void;
   onDelete?: (id: string) => void;
+  handles?: Record<string, string>;
+  lookup?: Map<string, StoryComment>;
 }) {
+  const byId = lookup ?? new Map([thread, ...thread.replies].map((comment) => [comment.id, comment]));
+  function mention(comment: StoryComment): string | null {
+    if (!comment.parentId) return null;
+    const parent = byId.get(comment.parentId);
+    if (!parent) return null;
+    const handle = mentionHandle(parent, handles);
+    const prefix = `@${handle}`;
+    if (comment.body.trim().toLowerCase().startsWith(prefix.toLowerCase())) return null;
+    return handle;
+  }
+  const rowProps = {
+    userId,
+    avatar,
+    authorAvatars,
+    onOpenAuthor,
+    canReply,
+    onReply,
+    editingId,
+    editDraft,
+    confirmDeleteId,
+    onEditDraft,
+    onStartEdit,
+    onCancelEdit,
+    onSaveEdit,
+    onAskDelete,
+    onDelete,
+  };
   return (
     <article className="story-thread">
-      <CommentRow
-        comment={thread}
-        userId={userId}
-        avatar={avatar}
-        canReply={canReply}
-        onReply={onReply}
-        editingId={editingId}
-        editDraft={editDraft}
-        confirmDeleteId={confirmDeleteId}
-        onEditDraft={onEditDraft}
-        onStartEdit={onStartEdit}
-        onCancelEdit={onCancelEdit}
-        onSaveEdit={onSaveEdit}
-        onAskDelete={onAskDelete}
-        onDelete={onDelete}
-      />
+      <CommentRow {...rowProps} comment={thread} mention={mention(thread)} />
       {thread.replies.length > 0 ? (
         <div className="story-replies">
           {thread.replies.map((reply) => (
-            <CommentRow
-              key={reply.id}
-              comment={reply}
-              userId={userId}
-              avatar={avatar}
-              editingId={editingId}
-              editDraft={editDraft}
-              confirmDeleteId={confirmDeleteId}
-              onEditDraft={onEditDraft}
-              onStartEdit={onStartEdit}
-              onCancelEdit={onCancelEdit}
-              onSaveEdit={onSaveEdit}
-              onAskDelete={onAskDelete}
-              onDelete={onDelete}
-            />
+            <CommentRow key={reply.id} {...rowProps} comment={reply} mention={mention(reply)} />
           ))}
         </div>
       ) : null}
@@ -268,6 +312,8 @@ function CommentRow({
   comment,
   userId,
   avatar,
+  authorAvatars,
+  onOpenAuthor,
   canReply,
   onReply,
   editingId,
@@ -279,10 +325,13 @@ function CommentRow({
   onSaveEdit,
   onAskDelete,
   onDelete,
+  mention,
 }: {
   comment: StoryComment;
   userId: string | null;
   avatar?: AvatarConfig | null;
+  authorAvatars?: Record<string, AvatarConfig>;
+  onOpenAuthor?: (authorId: string) => void;
   canReply?: boolean;
   onReply?: (comment: StoryComment) => void;
   editingId?: string | null;
@@ -294,23 +343,43 @@ function CommentRow({
   onSaveEdit?: (id: string) => void;
   onAskDelete?: (id: string | null) => void;
   onDelete?: (id: string) => void;
+  mention?: string | null;
 }) {
   const deleted = Boolean(comment.deletedAt);
+  if (deleted) return null;
   const mine = Boolean(userId) && comment.authorId === userId && !comment.demo && !deleted;
   const editing = editingId === comment.id && !deleted;
   const confirming = confirmDeleteId === comment.id;
+  const portrait = (!deleted && comment.authorId && authorAvatars?.[comment.authorId]) || (mine && avatar ? avatar : null);
   const initial = deleted ? "" : comment.authorName.trim().charAt(0).toUpperCase() || "M";
+  const canOpen = Boolean(onOpenAuthor && isProfileUserId(comment.authorId) && !deleted && !comment.demo);
+  function openProfile(event: { stopPropagation: () => void }) {
+    event.stopPropagation();
+    if (isProfileUserId(comment.authorId)) onOpenAuthor?.(comment.authorId);
+  }
   return (
     <div className="story-comment">
-      <span className={`story-avatar ${comment.demo ? "is-demo" : ""} ${mine && avatar ? "has-photo" : ""}`} aria-hidden="true">
-        {mine && avatar ? <AvatarPortrait avatar={avatar} /> : initial}
-      </span>
+      {canOpen ? (
+        <button className={`story-avatar cc-person ${portrait ? "has-photo" : ""}`} type="button" aria-label={`View ${comment.authorName}'s profile`} onClick={openProfile}>
+          {portrait ? <AvatarPortrait avatar={portrait} /> : initial}
+        </button>
+      ) : (
+        <span className={`story-avatar ${comment.demo ? "is-demo" : ""} ${portrait ? "has-photo" : ""}`} aria-hidden="true">
+          {portrait ? <AvatarPortrait avatar={portrait} /> : initial}
+        </span>
+      )}
       <div>
-        <p className="story-comment-meta">
-          {deleted ? null : <strong>{comment.authorName}</strong>}
+        <div className="story-comment-meta">
+          {deleted ? null : canOpen ? (
+            <button className="cc-person-name" type="button" onClick={openProfile}>
+              {comment.authorName}
+            </button>
+          ) : (
+            <strong>{comment.authorName}</strong>
+          )}
           <span>{comment.demo ? comment.timeLabel : formatWhen(comment.createdAt, deleted ? comment.createdAt : comment.updatedAt)}</span>
           {comment.demo ? <span className="story-demo-tag">Demo</span> : null}
-        </p>
+        </div>
         {editing ? (
           <div className="story-edit">
             <textarea value={editDraft ?? ""} maxLength={500} rows={3} onChange={(event) => onEditDraft?.(event.target.value)} />
@@ -324,9 +393,12 @@ function CommentRow({
             </div>
           </div>
         ) : (
-          <p className="story-comment-body">{deleted ? "This comment was deleted" : comment.body}</p>
+          <>
+            {mention ? <p className="story-mention">@{mention}</p> : null}
+            <p className="story-comment-body">{comment.body}</p>
+          </>
         )}
-        {canReply && !comment.parentId && !comment.demo && !editing ? (
+        {canReply && !comment.demo && !editing ? (
           <div className="story-row-actions">
             <button className="text-button" type="button" onClick={() => onReply?.(comment)}>
               Reply

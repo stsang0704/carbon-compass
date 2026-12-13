@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
-import { ArrowRight, Car, House, Leaf, Package, Plane, Shirt, Thermometer, Users, Utensils, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Car, House, Leaf, Package, Plane, Share2, Shirt, Thermometer, Users, Utensils, X, type LucideIcon } from "lucide-react";
 import { CategoryGlyph } from "../components/CategoryBreakdown";
+import { RecapShareSheet } from "../components/RecapShareSheet";
 import { StatLeaf } from "../components/Illustrations";
 import { buildRecapStory, type RecapCommunity, type RecapShare, type RecapStory } from "../model/recap";
+import { buildRecapShare } from "../model/recapShare";
+import { snapshotsThrough } from "../model/activityHistory";
 import { latestCheckIn, type CheckInSnapshot } from "../model/checkin";
 import { formatCarbon } from "../model/format";
+import type { AvatarConfig } from "../model/avatar";
 import type { Answers, HabitId } from "../model/types";
 import { fetchCommunityStories } from "../state/communityStories";
 import { supabase } from "../lib/supabase";
@@ -14,17 +18,24 @@ type Props = {
   baselineMonth: string | null;
   checkIns: CheckInSnapshot[];
   userId: string;
+  authorName: string;
+  avatar: AvatarConfig;
   onClose: () => void;
   onExplore: () => void;
+  onPublished: () => void;
+  throughMonth?: string | null;
 };
 
 const chapters = ["Your journey", "Your progress", "Keep growing"] as const;
 
-export function MonthRecap({ baseline, baselineMonth, checkIns, userId, onClose, onExplore }: Props) {
+export function MonthRecap({ baseline, baselineMonth, checkIns, userId, authorName, avatar, onClose, onExplore, onPublished, throughMonth }: Props) {
   const [index, setIndex] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
   const [community, setCommunity] = useState<RecapCommunity | null>(null);
-  const reviewMonth = latestCheckIn(checkIns)?.month ?? "";
-  const story = buildRecapStory({ baseline, baselineMonth, checkIns, community });
+  const history = throughMonth ? snapshotsThrough(checkIns, throughMonth) : checkIns;
+  const reviewMonth = latestCheckIn(history)?.month || throughMonth || "";
+  const story = buildRecapStory({ baseline, baselineMonth, checkIns: history, community });
+  const shareCard = buildRecapShare({ baseline, baselineMonth, checkIns: history });
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -85,7 +96,7 @@ export function MonthRecap({ baseline, baselineMonth, checkIns, userId, onClose,
       <div className="recap-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {index === 0 ? <Journey story={story} /> : null}
         {index === 1 ? <Progress story={story} /> : null}
-        {index === 2 ? <Next story={story} onExplore={onExplore} onClose={onClose} /> : null}
+        {index === 2 ? <Next story={story} onExplore={onExplore} onClose={onClose} onShare={() => setShareOpen(true)} /> : null}
       </div>
       {index < 2 ? (
         <footer className="recap-nav">
@@ -96,6 +107,16 @@ export function MonthRecap({ baseline, baselineMonth, checkIns, userId, onClose,
             Continue
           </button>
         </footer>
+      ) : null}
+      {shareOpen ? (
+        <RecapShareSheet
+          card={shareCard}
+          userId={userId}
+          authorName={authorName}
+          avatar={avatar}
+          onClose={() => setShareOpen(false)}
+          onPublished={onPublished}
+        />
       ) : null}
     </section>
   );
@@ -227,7 +248,17 @@ function Progress({ story }: { story: RecapStory }) {
   );
 }
 
-function Next({ story, onExplore, onClose }: { story: RecapStory; onExplore: () => void; onClose: () => void }) {
+function Next({
+  story,
+  onExplore,
+  onClose,
+  onShare,
+}: {
+  story: RecapStory;
+  onExplore: () => void;
+  onClose: () => void;
+  onShare: () => void;
+}) {
   const suggestion = story.next.suggestion;
   return (
     <article className="recap-chapter recap-chapter-next">
@@ -255,7 +286,12 @@ function Next({ story, onExplore, onClose }: { story: RecapStory; onExplore: () 
         </div>
       ) : null}
       <p className="recap-tagline">Small changes. Collective impact.</p>
+      <p className="recap-share-invite">Every small change matters. Inspire others by sharing your progress.</p>
       <div className="recap-end">
+        <button className="recap-next recap-share-open" type="button" onClick={onShare}>
+          <Share2 size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+          Share
+        </button>
         <button className="recap-next" type="button" onClick={onExplore}>
           Explore
         </button>

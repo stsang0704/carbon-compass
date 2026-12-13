@@ -1,11 +1,12 @@
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { Sprout, TrendingDown, TrendingUp } from "lucide-react";
 import { CategoryBreakdown } from "../components/CategoryBreakdown";
-import { StatLeaf } from "../components/Illustrations";
 import { PhoneShell } from "../components/PhoneShell";
 import { ProgressChart } from "../components/ProgressChart";
 import { UsCompareChart } from "../components/UsCompareChart";
+import { starterAnswers } from "../data/habits";
 import { calculate } from "../model/calculate";
 import { describePercent, latestAnswers, latestCheckIn, surveyProgress, type ChangeDirection, type CheckInSnapshot } from "../model/checkin";
+import { blankHomeDetails, withInheritedHomeDetails } from "../model/homeDetails";
 import { monthKey, monthLabel } from "../model/progress";
 import type { Answers } from "../model/types";
 import { Sources } from "./Sources";
@@ -33,8 +34,12 @@ export function Compass({
   sourcesOpen,
   onSourcesOpenChange,
 }: Props) {
-  const currentAnswers = latestAnswers(baseline, checkIns);
+  const currentAnswers = withInheritedHomeDetails(baseline, latestAnswers(baseline, checkIns));
   const current = calculate(currentAnswers);
+  const typicalKg = calculate({
+    ...starterAnswers,
+    homeDetails: currentAnswers.homeDetails ? blankHomeDetails() : null,
+  }).totals.carbon;
   const progress = surveyProgress(baseline, checkIns, baselineMonth);
   const latestPoint = [...progress.points].reverse().find((point) => point.kind === "check-in") ?? progress.points[0];
   const startingPoint = progress.points.find((point) => point.kind === "baseline");
@@ -51,7 +56,7 @@ export function Compass({
         </>
       }
     >
-      <UsCompareChart carbonKg={current.totals.carbon} />
+      <UsCompareChart carbonKg={current.totals.carbon} typicalKg={typicalKg} />
       <article className="plant-card progress-card">
         <h3 className="footprint-trend-title">Your Footprint Over Time</h3>
         {chartReady ? (
@@ -99,7 +104,7 @@ function MonthReview({ month, onOpen }: { month: string; onOpen: () => void }) {
   return (
     <article className="month-review">
       <span className="month-review-art" aria-hidden="true">
-        <StatLeaf />
+        <Sprout size={36} strokeWidth={1.75} absoluteStrokeWidth />
       </span>
       <div className="month-review-copy">
         <p className="month-review-kicker">{monthLabel(month)}</p>

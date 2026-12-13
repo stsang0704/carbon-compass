@@ -3,15 +3,16 @@ import { CategoryBreakdown, CategoryGlyph } from "../components/CategoryBreakdow
 import { PhoneShell } from "../components/PhoneShell";
 import { RecommendationCard } from "../components/RecommendationCard";
 import {
+  categorySavingsLabel,
+  exploreRecommendations,
   methodSectionFor,
+  potentialFootprint,
   recommendationById,
-  recommendationStillApplies,
-  recommendationsIn,
+  suggestedChanges,
   type RecId,
   type Recommendation,
 } from "../data/recommendations";
 import { calculate } from "../model/calculate";
-import { formatCarbon, savedEquivalence } from "../model/format";
 import type { Answers, Category } from "../model/types";
 import { categories } from "../model/types";
 
@@ -20,7 +21,6 @@ export type ExploreFocus = "for-you" | "browse" | "changes";
 type Props = {
   category: Category;
   baseline: Answers;
-  scenario: Answers;
   selected: RecId[];
   focus: ExploreFocus;
   focusNonce: number;
@@ -35,7 +35,6 @@ type Props = {
 export function Explore({
   category,
   baseline,
-  scenario,
   selected,
   focus,
   focusNonce,
@@ -47,13 +46,12 @@ export function Explore({
   onExplain,
 }: Props) {
   const [openIds, setOpenIds] = useState<Category[]>([]);
+  const [browsed, setBrowsed] = useState<Category[]>([]);
   const handledJump = useRef(focusNonce);
   const pendingScroll = useRef(false);
   const original = calculate(baseline);
-  const selectedNext = calculate(scenario);
-  const savedKg = original.totals.carbon - selectedNext.totals.carbon;
-  const equivalence = savedEquivalence(savedKg);
-  const carbon = formatCarbon(Math.max(savedKg, 0));
+  const selectedNext = potentialFootprint(baseline, selected);
+  const activeCategories = selected.map((id) => recommendationById(id).category);
 
   useEffect(() => {
     if (handledJump.current === focusNonce) return;
@@ -76,7 +74,12 @@ export function Explore({
 
   function toggleCategory(id: Category) {
     setOpenIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+    setBrowsed((current) => current.filter((item) => item !== id));
     onCategoryChange(id);
+  }
+
+  function toggleBrowse(id: Category) {
+    setBrowsed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
   return (
@@ -86,11 +89,15 @@ export function Explore({
         <div className="explore-categories">
           {categories.map((item) => {
             const open = openIds.includes(item.id);
-            const visible = recommendationsIn(item.id).filter((rec) =>
-              recommendationStillApplies(baseline, selected, rec),
-            );
-            const small = visible.filter((rec) => rec.depth === "ease");
-            const bigger = visible.filter((rec) => rec.depth === "further");
+            const visible = exploreRecommendations(baseline, selected, item.id);
+            const suggested = suggestedChanges(baseline, selected, item.id);
+            const suggestedIds = new Set(suggested.map((rec) => rec.id));
+            const rest = visible.filter((rec) => !suggestedIds.has(rec.id));
+            const calculated = rest.filter((rec) => rec.quantified !== false);
+            const additional = rest.filter((rec) => rec.quantified === false);
+            const small = calculated.filter((rec) => rec.depth === "ease");
+            const bigger = calculated.filter((rec) => rec.depth === "further");
+            const browsing = browsed.includes(item.id);
             return (
               <article
                 key={item.id}
@@ -112,21 +119,46 @@ export function Explore({
                 {open ? (
                   <div className="explore-category-body">
                     <SuggestionGroup
-                      title="Smaller changes"
-                      recs={small}
+                      title="Suggested changes"
+                      recs={suggested}
                       baseline={baseline}
                       selected={selected}
                       onToggle={onToggle}
                       onExplain={onExplain}
                     />
-                    <SuggestionGroup
-                      title="Bigger changes"
-                      recs={bigger}
-                      baseline={baseline}
-                      selected={selected}
-                      onToggle={onToggle}
-                      onExplain={onExplain}
-                    />
+                    {calculated.length + additional.length > 0 ? (
+                      <button className="btn-secondary" type="button" onClick={() => toggleBrowse(item.id)}>
+                        {browsing ? "Show less" : "Browse more"}
+                      </button>
+                    ) : null}
+                    {browsing ? (
+                      <>
+                        <SuggestionGroup
+                          title="Smaller changes"
+                          recs={small}
+                          baseline={baseline}
+                          selected={selected}
+                          onToggle={onToggle}
+                          onExplain={onExplain}
+                        />
+                        <SuggestionGroup
+                          title="Bigger changes"
+                          recs={bigger}
+                          baseline={baseline}
+                          selected={selected}
+                          onToggle={onToggle}
+                          onExplain={onExplain}
+                        />
+                        <SuggestionGroup
+                          title={item.id === "home" ? "Additional sustainable habits" : ""}
+                          recs={additional}
+                          baseline={baseline}
+                          selected={selected}
+                          onToggle={onToggle}
+                          onExplain={onExplain}
+                        />
+                      </>
+                    ) : null}
                     {visible.length === 0 ? (
                       <p className="body-copy">None of these currently apply to the year you entered.</p>
                     ) : null}
@@ -141,9 +173,7 @@ export function Explore({
       <section className="explore-block" id="explore-changes">
         <h3>Your Changes</h3>
         {selected.length === 0 ? (
-          <>
-            <p className="quiet">Nothing selected yet. Try a change above to see the potential savings.</p>
-          </>
+          <p className="quiet">Nothing selected yet. Try a change above to see a potential reduction.</p>
         ) : (
           <div className="habit-list">
             {selected.map((id) => {
@@ -164,39 +194,12 @@ export function Explore({
             })}
           </div>
         )}
-        {selected.length > 0 ? (
-          <>
-            <article className="potential-summary">
-              <p className="potential-kicker">Potential savings</p>
-              {savedKg > 0 ? (
-                <p className="potential-figure">
-                  {carbon.value} {carbon.unit} CO₂e / year
-                </p>
-              ) : (
-                <p className="potential-line">These selections do not lower this estimate.</p>
-              )}
-              {equivalence.kind === "trees" ? <p className="potential-line">{equivalence.heading}</p> : null}
-              {equivalence.kind === "miles" ? (
-                <>
-                  <p className="potential-line">
-                    {equivalence.heading} {equivalence.unit}
-                  </p>
-                  <button
-                    className="method-link"
-                    type="button"
-                    onClick={() => onExplain("driving-equivalencies")}
-                  >
-                    How was this calculated?
-                  </button>
-                </>
-              ) : null}
-              <p className="potential-count">
-                {selected.length} selected {selected.length === 1 ? "change" : "changes"}
-              </p>
-            </article>
-            <CategoryBreakdown title="Your Potential Savings" footprint={selectedNext} before={original} />
-          </>
-        ) : null}
+        <CategoryBreakdown
+          title="Your Potential Savings"
+          footprint={selectedNext}
+          before={original}
+          activeCategories={activeCategories}
+        />
       </section>
 
       <button className="btn-secondary" type="button" onClick={onSources}>
@@ -224,7 +227,7 @@ function SuggestionGroup({
   if (recs.length === 0) return null;
   return (
     <div className="explore-group">
-      <h4>{title}</h4>
+      {title ? <h4>{title}</h4> : null}
       <div className="rec-list">
         {recs.map((rec) => (
           <RecommendationCard
@@ -235,7 +238,8 @@ function SuggestionGroup({
             showDifficulty={false}
             showCategory={false}
             impactAsPill
-            onMethod={() => onExplain(methodSectionFor(rec.id))}
+            shareLabel={categorySavingsLabel(baseline, rec) || rec.benefit || ""}
+            onMethod={methodSectionFor(rec.id) ? () => onExplain(methodSectionFor(rec.id) as string) : undefined}
             onToggle={() => onToggle(rec.id)}
           />
         ))}

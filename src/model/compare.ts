@@ -11,14 +11,14 @@ export function usInventoryPerPersonKg(): number {
   return usPerCapitaKgCo2e;
 }
 
-export function lifestyleCompare(carbonKg: number): {
+export function lifestyleCompare(carbonKg: number, typicalOverride?: number): {
   typicalKg: number;
   percent: number;
   direction: "above" | "below" | "near";
   typicalLabel: string;
   percentLine: string;
 } {
-  const typicalKg = typicalUsLifestyleKg();
+  const typicalKg = typicalOverride ?? typicalUsLifestyleKg();
   const typical = formatCarbon(typicalKg);
   const typicalLabel = `${typical.value} ${typical.unit} CO₂e`;
   if (!Number.isFinite(carbonKg) || typicalKg <= 0) {
@@ -27,7 +27,7 @@ export function lifestyleCompare(carbonKg: number): {
       percent: 0,
       direction: "near",
       typicalLabel,
-      percentLine: "Your estimate is close to that typical year.",
+      percentLine: "Your estimate is close to the typical U.S. annual footprint.",
     };
   }
   const ratio = (carbonKg - typicalKg) / typicalKg;
@@ -38,7 +38,7 @@ export function lifestyleCompare(carbonKg: number): {
       percent,
       direction: "near",
       typicalLabel,
-      percentLine: "Your estimate is close to that typical year.",
+      percentLine: "Your estimate is close to the typical U.S. annual footprint.",
     };
   }
   if (ratio > 0) {
@@ -47,7 +47,7 @@ export function lifestyleCompare(carbonKg: number): {
       percent,
       direction: "above",
       typicalLabel,
-      percentLine: `Your estimate is about ${percent}% above that typical year.`,
+      percentLine: `Your estimate is about ${percent}% above the typical U.S. annual footprint.`,
     };
   }
   return {
@@ -55,7 +55,7 @@ export function lifestyleCompare(carbonKg: number): {
     percent,
     direction: "below",
     typicalLabel,
-    percentLine: `Your estimate is about ${percent}% below that typical year.`,
+    percentLine: `Your estimate is about ${percent}% below the typical U.S. annual footprint.`,
   };
 }
 

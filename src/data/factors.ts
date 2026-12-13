@@ -16,6 +16,14 @@ export const published = {
   poultryMjPerKg: 22,
   porkMjPerKg: 31.5,
   vehicleKgCo2ePerMile: 0.393,
+  /** EPA passenger-vehicle method: CO2 is 0.994 of CO2e, so methane and nitrous oxide can be added the same way as gasoline. */
+  vehicleCo2ShareOfGhg: 0.994,
+  /** Representative combined hybrid economy. EPA does not publish one hybrid-per-mile factor. */
+  hybridMpg: 50,
+  /** January 2024 EPA equivalency: miles driven by the average electric passenger vehicle. */
+  electricVehicleKgCo2ePerMile: 0.108,
+  /** DOE figure used in that EPA electric-vehicle note. */
+  electricMilesPerKwh: 3.6,
   gasolineKgCo2PerGallon: 8.89,
   vehicleKgCo2ePerYear: 4290,
   urbanTreeKgCo2ePerYear: 60,
@@ -33,6 +41,18 @@ export const published = {
   flightKgCo2PerPassengerMile: 0.129,
   flightCh4GramsPerPassengerMile: 0.0006,
   flightN2oGramsPerPassengerMile: 0.0041,
+  shortHaulKgCo2PerPassengerMile: 0.207,
+  shortHaulCh4GramsPerPassengerMile: 0.0064,
+  shortHaulN2oGramsPerPassengerMile: 0.0066,
+  longHaulKgCo2PerPassengerMile: 0.163,
+  longHaulCh4GramsPerPassengerMile: 0.0006,
+  longHaulN2oGramsPerPassengerMile: 0.0052,
+  busKgCo2PerPassengerMile: 0.071,
+  busCh4GramsPerPassengerMile: 0.005,
+  busN2oGramsPerPassengerMile: 0.0021,
+  railKgCo2PerPassengerMile: 0.113,
+  railCh4GramsPerPassengerMile: 0.0092,
+  railN2oGramsPerPassengerMile: 0.0026,
   jetKgCo2PerGallon: 9.75,
   jetBtuPerGallon: 135000,
   cottonKgCo2ePerKgFibre: 28,
@@ -59,6 +79,12 @@ export const assumptions = {
   monthsPerYear: 12,
   seasonsPerYear: 4,
   domesticRoundTripMiles: 2000,
+  /** One way, inside the EPA short-haul band of under 300 miles. */
+  shortHaulOneWayMiles: 250,
+  /** One way, the start of the EPA long-haul band. The survey does not record the route. */
+  longHaulOneWayMiles: 2300,
+  /** Miles a week moved onto a bus for the smaller transit action. */
+  frequentTransitMilesPerWeek: 10,
   heatPumpCop: 2.8,
   thermostatDegrees: 3,
   percentPerDegree: 3,
@@ -75,6 +101,34 @@ export const assumptions = {
   shorterShowerMinutes: 6,
   showerGallonsPerMinute: 2.1,
   showersPerDay: 0.67,
+  /** Personal loads, not the 300-load household test. Used only after household details are added and the field is left blank. */
+  typicalLaundryLoadsPerWeek: 3,
+  /** Loads a week for each laundry answer. A blank still uses the typical above. */
+  laundryLoadsByFrequency: {
+    daily: 7,
+    "few-days": 2.5,
+    weekly: 1,
+    biweekly: 0.5,
+    monthly: 0.25,
+  },
+  /** Cycles a week for each dishwasher answer. Never is zero. A blank still uses the typical below. */
+  dishwasherCyclesByFrequency: {
+    daily: 7,
+    few: 3,
+    weekly: 1,
+    rarely: 0.25,
+    never: 0,
+  },
+  /** ENERGY STAR's dishwasher test is 215 cycles a year, about 4 a week. Used only when the field is left blank. */
+  typicalDishwasherPerWeek: 4,
+  /** ENERGY STAR certified washers use about 14 gallons a load. This is a representative load, not one machine. */
+  washGallonsPerLoad: 14,
+  /** About 90 kWh a year across 300 loads. The motor, not the water heat. */
+  washerKwhPerLoad: 0.3,
+  /** A representative electric dryer cycle. Gas dryers are not in the survey. */
+  dryerKwhPerLoad: 3,
+  /** About 260 kWh a year across the 215-cycle test, including the machine's own water heat. */
+  dishwasherKwhPerCycle: 1.2,
   waterLbPerGallon: 8.34,
   waterHeatRiseF: 70,
   insulationHeatingShare: 0.15,
@@ -125,15 +179,51 @@ export const gasKgCo2ePerMmbtu =
 export const gasKgPerKwh =
   (gasKgCo2ePerMmbtu * published.btuPerKwh) / published.btuPerMmbtu;
 
-export const flightKgPerPassengerMile =
-  published.flightKgCo2PerPassengerMile +
-  (published.flightCh4GramsPerPassengerMile / 1000) * published.gwpCh4 +
-  (published.flightN2oGramsPerPassengerMile / 1000) * published.gwpN2o;
+function passengerKg(co2PerMile: number, ch4Grams: number, n2oGrams: number): number {
+  return co2PerMile + (ch4Grams / 1000) * published.gwpCh4 + (n2oGrams / 1000) * published.gwpN2o;
+}
+
+export const flightKgPerPassengerMile = passengerKg(
+  published.flightKgCo2PerPassengerMile,
+  published.flightCh4GramsPerPassengerMile,
+  published.flightN2oGramsPerPassengerMile,
+);
+
+export const shortHaulKgPerPassengerMile = passengerKg(
+  published.shortHaulKgCo2PerPassengerMile,
+  published.shortHaulCh4GramsPerPassengerMile,
+  published.shortHaulN2oGramsPerPassengerMile,
+);
+
+export const longHaulKgPerPassengerMile = passengerKg(
+  published.longHaulKgCo2PerPassengerMile,
+  published.longHaulCh4GramsPerPassengerMile,
+  published.longHaulN2oGramsPerPassengerMile,
+);
+
+export const busKgPerPassengerMile = passengerKg(
+  published.busKgCo2PerPassengerMile,
+  published.busCh4GramsPerPassengerMile,
+  published.busN2oGramsPerPassengerMile,
+);
+
+export const railKgPerPassengerMile = passengerKg(
+  published.railKgCo2PerPassengerMile,
+  published.railCh4GramsPerPassengerMile,
+  published.railN2oGramsPerPassengerMile,
+);
 
 export const gasolineKwhPerGallon =
   published.gasolineBtuPerGallon / published.btuPerKwh;
 
 export const vehicleKwhPerMile = gasolineKwhPerGallon / published.vehicleMpg;
+
+export const hybridKgCo2ePerMile =
+  published.gasolineKgCo2PerGallon / published.hybridMpg / published.vehicleCo2ShareOfGhg;
+
+export const hybridKwhPerMile = gasolineKwhPerGallon / published.hybridMpg;
+
+export const electricKwhPerMile = 1 / published.electricMilesPerKwh;
 
 export const jetKwhPerGallon = published.jetBtuPerGallon / published.btuPerKwh;
 
@@ -389,6 +479,30 @@ export const factors: Record<string, Factor> = {
       "Fuel burned by an average gasoline car and light truck, at 22.8 miles per gallon, including methane and nitrous oxide.",
     excludes: "Building the car, the road, and most of the work of refining the fuel.",
   },
+  "hybrid-carbon": {
+    id: "hybrid-carbon",
+    name: "Hybrid car",
+    valueLabel: "About 0.179 kg CO2e per mile",
+    source: "US EPA gasoline method, at a representative 50 mpg hybrid",
+    year: "2024",
+    url: epaEquivalencies,
+    region: "United States, representative hybrid",
+    includes:
+      "The same gasoline CO2e method as the 0.393 kg car, using 50 miles per gallon. That is near a 2024 compact hybrid on fueleconomy.gov, not a measured fleet average.",
+    excludes: "A plug-in hybrid, building the car, and the road. EPA does not publish one hybrid-per-mile factor.",
+  },
+  "electric-vehicle-carbon": {
+    id: "electric-vehicle-carbon",
+    name: "Electric car",
+    valueLabel: "0.108 kg CO2e per mile",
+    source: "US EPA Greenhouse Gas Equivalencies Calculator, average electric passenger vehicle",
+    year: "2024",
+    url: "https://www.epa.gov/energy/greenhouse-gas-equivalencies-calculator-revision-history",
+    region: "United States average grid",
+    includes:
+      "1.08 × 10⁻⁴ metric tons CO2e per mile, from EPA's January 2024 electric-vehicle equivalency. Charging uses the national grid in that note, about 3.6 miles per kWh.",
+    excludes: "Building the car and a cleaner or dirtier local grid. This is not added on top of home electricity.",
+  },
   "driving-equivalent": {
     id: "driving-equivalent",
     name: "A carbon saving as miles of driving avoided",
@@ -475,6 +589,53 @@ export const factors: Record<string, Factor> = {
     region: "Assumption",
     includes: "One distance so a count of trips can use the per-mile factor. It falls in the EPA medium-haul band.",
     excludes: "A short hop is less. A coast-to-coast or overseas trip is more, and overseas trips are long haul.",
+  },
+  "short-haul": {
+    id: "short-haul",
+    name: "Short-haul flight",
+    valueLabel: "0.207 kg CO2 per passenger-mile, plus methane and nitrous oxide",
+    source: "US EPA GHG Emission Factors Hub, air travel short haul (under 300 miles)",
+    year: "2024",
+    url: epaHub,
+    region: "United States factors",
+    includes:
+      "Aircraft fuel greenhouse gases per passenger-mile for a hop under 300 miles. One recommendation uses 250 miles each way, 500 passenger-miles, because the survey does not record the route.",
+    excludes: "Contrails, and any trip of 300 miles or more. Those use the medium-haul or long-haul factor.",
+  },
+  "long-haul": {
+    id: "long-haul",
+    name: "Long-haul flight",
+    valueLabel: "0.163 kg CO2 per passenger-mile, plus methane and nitrous oxide",
+    source: "US EPA GHG Emission Factors Hub, air travel long haul (2,300 miles or more)",
+    year: "2024",
+    url: epaHub,
+    region: "United States factors",
+    includes:
+      "Aircraft fuel greenhouse gases per passenger-mile. The recommendation uses 2,300 miles each way, the start of this band, because the survey does not record the route.",
+    excludes: "Contrails, and a specific overseas itinerary. A longer route would be higher.",
+  },
+  "bus-travel": {
+    id: "bus-travel",
+    name: "Bus",
+    valueLabel: "0.071 kg CO2 per passenger-mile, plus methane and nitrous oxide",
+    source: "US EPA GHG Emission Factors Hub, business travel and commuting, bus",
+    year: "2024",
+    url: epaHub,
+    region: "United States factors",
+    includes: "Greenhouse gases per passenger-mile for bus travel. Transit recommendations subtract this from the gasoline-car mile they replace.",
+    excludes: "A particular city bus, crowding, and the walk to the stop. Building the bus is not included.",
+  },
+  "rail-travel": {
+    id: "rail-travel",
+    name: "Intercity rail",
+    valueLabel: "0.113 kg CO2 per passenger-mile, plus methane and nitrous oxide",
+    source: "US EPA GHG Emission Factors Hub, intercity rail national average",
+    year: "2024",
+    url: epaHub,
+    region: "United States average",
+    includes:
+      "The national-average intercity rail factor. Replacing a short flight uses the same 500 passenger-miles as the short-haul trip, then keeps the rail emissions.",
+    excludes: "The Northeast Corridor, a subway ride, and routes where rail is not available. The survey cannot see those.",
   },
   "flight-energy": {
     id: "flight-energy",
@@ -624,9 +785,35 @@ export const factors: Record<string, Factor> = {
     url: "https://www.epa.gov/watersense/showerheads",
     region: "United States average",
     includes:
-      "A typical person's shower length and how often they shower, at the 2.1 gpm average flow EPA uses in its consumer water-and-energy note. Water is heated 70°F, 8.34 lb per gallon, using the same gas or electricity factor as the home's heat. Shorter showers in this app are 6 minutes.",
+      "A typical person's shower length and how often they shower: 0.67 showers a day, at the 2.1 gpm average flow EPA uses in its consumer water-and-energy note. The survey asks for length only, so every estimate uses that frequency. Water is heated 70°F, 8.34 lb per gallon, using the same gas or electricity factor as the home's heat. Shorter showers in this app are 6 minutes.",
     excludes:
-      "A household of several people, a different showerhead, or heating the rest of the home's tap water. Tap-water volume is not added to the water total.",
+      "A household of several people, a different showerhead, or laundry and dishwasher water. Those are separate lines once household details are added. Tap-water volume is not added to the water total.",
+  },
+  "laundry-energy": {
+    id: "laundry-energy",
+    name: "Washing and drying a load",
+    valueLabel: "14 gallons, 0.3 kWh to run the washer, 3 kWh for an electric dryer",
+    source: "ENERGY STAR clothes washers and clothes dryers, with a stated temperature split",
+    year: "2024",
+    url: "https://www.energystar.gov/products/clothes_washers",
+    region: "United States representative load",
+    includes:
+      "Washer electricity, hot water for the share that is warm or hot, and electric dryer energy for the share that uses a tumble dryer. Warm heats half the load. Hot heats all of it. Cold heats none. A mix left blank is half dryer and half air-dry. How often maps to loads a week: daily 7, every few days 2.5, weekly 1, every two weeks 0.5, monthly or less 0.25. An older numeric answer is kept when no frequency was saved. A blank is 3 loads a week, not zero.",
+    excludes:
+      "The home's space heating. A gas dryer, the exact machine, and loads someone else runs. Air-dried loads have no dryer energy. This is not added on top of the heating line.",
+  },
+  "dishwasher-energy": {
+    id: "dishwasher-energy",
+    name: "One dishwasher cycle",
+    valueLabel: "1.2 kWh of electricity per cycle",
+    source: "ENERGY STAR dishwashers, near the 215-cycle annual test",
+    year: "2024",
+    url: "https://www.energystar.gov/products/dishwashers",
+    region: "United States representative cycle",
+    includes:
+      "Electricity for the cycle, including water the machine heats itself. How often maps to cycles a week: daily 7, a few times a week 3, weekly 1, rarely 0.25 (about once a month), never 0. An older numeric answer is kept when no frequency was saved.",
+    excludes:
+      "Hand-washing instead, the home's furnace, and a second water-heat line on top of this electricity. A blank is about 4 cycles a week, not zero.",
   },
   "insulation-saving": {
     id: "insulation-saving",

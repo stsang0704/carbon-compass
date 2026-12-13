@@ -4,7 +4,14 @@ import {
   chickenPorkLitersPerKg,
   chickenPorkMjPerKg,
   dieselKgPerKwh,
+  busKgPerPassengerMile,
+  electricKwhPerMile,
   flightKgPerPassengerMile,
+  longHaulKgPerPassengerMile,
+  shortHaulKgPerPassengerMile,
+  hybridKgCo2ePerMile,
+  hybridKwhPerMile,
+  railKgPerPassengerMile,
   garmentKgCo2e,
   garmentLiters,
   gasKgPerKwh,
@@ -16,6 +23,7 @@ import {
   waterHeatKwhPerGallon,
 } from "../data/factors";
 import { dietCategories, resolvedDiet } from "../data/diet";
+import { resolvedTravelShare } from "../data/travel";
 import { classifyHome, homeLabel } from "../data/home";
 import { easeValue, habitsIn, resolvedNumber } from "../data/habits";
 import type {
@@ -28,9 +36,18 @@ import type {
   HomeSize,
   ImpactLine,
   Impacts,
+  TravelMode,
 } from "./types";
 import { categories } from "./types";
 import { addImpacts, emptyImpacts, plainNumber } from "./format";
+import {
+  dishwasherFrequencyLabel,
+  dryerFraction,
+  laundryFrequencyLabel,
+  resolvedDishwasherCycles,
+  resolvedLaundryLoads,
+  washHotShare,
+} from "./homeDetails";
 
 const portion = assumptions.meatPortionKg;
 
@@ -38,10 +55,11 @@ export function calculate(answers: Answers): Footprint {
   const lines = [
     dietLine(answers),
     foodWasteLine(answers),
-    drivingLine(answers),
+    ...travelLines(answers),
     flightLine(answers),
     heatingLine(answers),
     showerLine(answers),
+    ...householdLines(answers),
     clothesLine(answers),
     ordersLine(answers),
   ];
@@ -221,36 +239,144 @@ function foodWasteLine(answers: Answers): ImpactLine {
   };
 }
 
-function drivingLine(answers: Answers): ImpactLine {
+function travelLines(answers: Answers): ImpactLine[] {
+  if (!answers.travelShare) return [drivingLine(answers, null)];
   const weekly = resolvedNumber(answers.milesPerWeek, assumptions.typicalMilesPerWeek);
-  const miles = weekly * assumptions.weeksPerYear;
-  const carbon = miles * published.vehicleKgCo2ePerMile;
-  const energy = miles * vehicleKwhPerMile;
+  const share = resolvedTravelShare(answers.travelShare);
+  const modes: TravelMode[] = ["walking", "cycling", "transit", "driving"];
+  return modes
+    .filter((mode) => share[mode] > 0)
+    .map((mode) => (mode === "driving" ? drivingLine(answers, share.driving) : modeLine(answers, mode, share[mode], weekly)));
+}
+
+function drivingLine(answers: Answers, drivingPercent: number | null): ImpactLine {
+  const weekly = resolvedNumber(answers.milesPerWeek, assumptions.typicalMilesPerWeek);
+  const portion = drivingPercent === null ? weekly : (weekly * drivingPercent) / 100;
+  const miles = portion * assumptions.weeksPerYear;
+  const vehicle = drivingPercent === null ? "gasoline" : answers.vehicleType ?? "gasoline";
+  const perMile = vehicleKg(vehicle);
+  const perKwh = vehicle === "electric" ? electricKwhPerMile : vehicle === "hybrid" ? hybridKwhPerMile : vehicleKwhPerMile;
+  const carbon = miles * perMile;
+  const energy = miles * perKwh;
+  const factorIds =
+    vehicle === "electric"
+      ? ["electric-vehicle-carbon"]
+      : vehicle === "hybrid"
+        ? ["hybrid-carbon", "vehicle-energy"]
+        : ["vehicle-carbon", "vehicle-energy"];
   return {
     id: "driving",
     habitIds: ["milesPerWeek"],
     category: "travel",
-    title: "Driving",
+    title: vehicle === "electric" ? "Driving, electric" : vehicle === "hybrid" ? "Driving, hybrid" : "Driving",
     carbon,
     water: 0,
     energy,
     waterKind: "none",
-    energyKind: "fuel",
-    factorIds: ["vehicle-carbon", "vehicle-energy"],
+    energyKind: vehicle === "electric" ? "site" : "fuel",
+    factorIds,
     steps: [
-      weekly === 0
-        ? "No miles, so this row is zero."
-        : answers.milesPerWeek === null
-          ? `Miles were left blank, so this uses the typical ${plainNumber(assumptions.typicalMilesPerWeek, 0)} miles a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(miles, 0)} miles a year.`
-          : `${plainNumber(weekly, 0)} miles a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(miles, 0)} miles a year.`,
-      `${plainNumber(miles, 0)} miles × ${plainNumber(published.vehicleKgCo2ePerMile, 3)} kg CO2e per mile = ${plainNumber(carbon, 0)} kg CO2e.`,
-      `${plainNumber(miles, 0)} miles × ${plainNumber(vehicleKwhPerMile, 2)} kWh of gasoline per mile = ${plainNumber(energy, 0)} kWh.`,
-      "Water for refining fuel is not included.",
+      distanceStep(answers, weekly, drivingPercent, miles),
+      `${plainNumber(miles, 0)} miles × ${plainNumber(perMile, 3)} kg CO2e per mile = ${plainNumber(carbon, 0)} kg CO2e.`,
+      vehicle === "electric"
+        ? `${plainNumber(miles, 0)} miles ÷ ${plainNumber(published.electricMilesPerKwh, 1)} miles per kWh = ${plainNumber(energy, 0)} kWh of grid electricity.`
+        : `${plainNumber(miles, 0)} miles × ${plainNumber(perKwh, 2)} kWh of gasoline per mile = ${plainNumber(energy, 0)} kWh.`,
+      drivingPercent === null
+        ? "No travel mix is saved, so every recorded mile uses the gasoline car. Walking, cycling, and public transportation are not given a second copy of these miles."
+        : "This is the driving share of the weekly distance. It is not added again as a separate mileage total. Flights stay in their own row.",
+      unpricedCarNote(answers),
+    ].filter((step): step is string => step !== ""),
+  };
+}
+
+function modeLine(answers: Answers, mode: "walking" | "cycling" | "transit", percent: number, weekly: number): ImpactLine {
+  const portion = (weekly * percent) / 100;
+  const miles = portion * assumptions.weeksPerYear;
+  const transit = answers.transitType ?? "bus";
+  const perMile = mode === "transit" ? transitKg(transit) : 0;
+  const carbon = miles * perMile;
+  return {
+    id: mode,
+    habitIds: ["milesPerWeek"],
+    category: "travel",
+    title: mode === "walking" ? "Walking" : mode === "cycling" ? "Cycling" : "Public transportation",
+    carbon,
+    water: 0,
+    energy: 0,
+    waterKind: "none",
+    energyKind: "none",
+    factorIds:
+      mode === "transit" ? (transit === "rail" ? ["rail-travel"] : transit === "mixed" ? ["bus-travel", "rail-travel"] : ["bus-travel"]) : [],
+    steps: [
+      distanceStep(answers, weekly, percent, miles),
+      mode === "transit"
+        ? `${plainNumber(miles, 0)} passenger-miles × ${plainNumber(perMile, 3)} kg CO2e per passenger-mile = ${plainNumber(carbon, 0)} kg CO2e.`
+        : "No fuel is added. The food that powers a walk or ride is already in the diet, so it is not counted again here.",
+      "This share is part of the same weekly distance as driving. It is not an extra trip, and flights are not included.",
     ],
   };
 }
 
+function distanceStep(answers: Answers, weekly: number, percent: number | null, miles: number): string {
+  const year =
+    answers.milesPerWeek === null
+      ? `Distance was left blank, so this uses the typical ${plainNumber(assumptions.typicalMilesPerWeek, 0)} miles a week.`
+      : `${plainNumber(weekly, 0)} miles a week.`;
+  if (percent === null) {
+    return weekly === 0
+      ? "No miles, so this row is zero."
+      : `${year} × ${assumptions.weeksPerYear} weeks = ${plainNumber(miles, 0)} miles a year.`;
+  }
+  return `${year} ${plainNumber(percent, 0)}% of that distance × ${assumptions.weeksPerYear} weeks = ${plainNumber(miles, 0)} miles a year.`;
+}
+
+function vehicleKg(vehicle: Answers["vehicleType"]): number {
+  if (vehicle === "hybrid") return hybridKgCo2ePerMile;
+  if (vehicle === "electric") return published.electricVehicleKgCo2ePerMile;
+  return published.vehicleKgCo2ePerMile;
+}
+
+function transitKg(transit: Answers["transitType"]): number {
+  if (transit === "rail") return railKgPerPassengerMile;
+  if (transit === "mixed") return (busKgPerPassengerMile + railKgPerPassengerMile) / 2;
+  return busKgPerPassengerMile;
+}
+
+
 function flightLine(answers: Answers): ImpactLine {
+  const split = answers.lifestyleDetails?.flightsSplit ? answers.lifestyleDetails : null;
+  if (split) {
+    const shortTrips = split.shortHaulFlights ?? 0;
+    const longTrips = split.longHaulFlights ?? 0;
+    const shortMiles = shortTrips * assumptions.shortHaulOneWayMiles * 2;
+    const longMiles = longTrips * assumptions.longHaulOneWayMiles * 2;
+    const miles = shortMiles + longMiles;
+    const carbon = shortMiles * shortHaulKgPerPassengerMile + longMiles * longHaulKgPerPassengerMile;
+    const co2 = shortMiles * published.shortHaulKgCo2PerPassengerMile + longMiles * published.longHaulKgCo2PerPassengerMile;
+    const gallons = co2 / published.jetKgCo2PerGallon;
+    const energy = gallons * jetKwhPerGallon;
+    return {
+      id: "flights",
+      habitIds: ["flightsPerYear"],
+      category: "travel",
+      title: "Flights",
+      carbon,
+      water: 0,
+      energy,
+      waterKind: "none",
+      energyKind: "fuel",
+      factorIds: ["short-haul", "long-haul", "flight-energy"],
+      steps: [
+        `${plainNumber(shortTrips, 0)} short-haul round trips × ${plainNumber(assumptions.shortHaulOneWayMiles * 2, 0)} passenger-miles = ${plainNumber(shortMiles, 0)} passenger-miles.`,
+        `${plainNumber(longTrips, 0)} long-haul round trips × ${plainNumber(assumptions.longHaulOneWayMiles * 2, 0)} passenger-miles = ${plainNumber(longMiles, 0)} passenger-miles.`,
+        "The older single round-trip total is not added on top of these counts.",
+        `${plainNumber(miles, 0)} passenger-miles across both bands = ${plainNumber(carbon, 0)} kg CO2e.`,
+        `Fuel from the CO2 portion: ${plainNumber(co2, 0)} kg CO2 ÷ ${published.jetKgCo2PerGallon} kg per gallon = ${plainNumber(gallons, 0)} gallons.`,
+        `${plainNumber(gallons, 0)} gallons × ${plainNumber(jetKwhPerGallon, 1)} kWh per gallon = ${plainNumber(energy, 0)} kWh of jet fuel.`,
+        "Contrails are not in this number. Water is not included.",
+      ],
+    };
+  }
   const trips = resolvedNumber(answers.flightsPerYear, assumptions.typicalFlightsPerYear);
   const miles = trips * assumptions.domesticRoundTripMiles;
   const carbon = miles * flightKgPerPassengerMile;
@@ -272,13 +398,21 @@ function flightLine(answers: Answers): ImpactLine {
       answers.flightsPerYear === null
         ? `Flights were left blank, so this uses the typical ${plainNumber(assumptions.typicalFlightsPerYear, 0)} round trips × ${plainNumber(assumptions.domesticRoundTripMiles, 0)} passenger-miles = ${plainNumber(miles, 0)} passenger-miles.`
         : `${plainNumber(trips, 0)} round trips × ${plainNumber(assumptions.domesticRoundTripMiles, 0)} passenger-miles = ${plainNumber(miles, 0)} passenger-miles.`,
-      `That distance is the app's typical US domestic round trip: 1,000 miles each way.`,
+      `That distance is the app's typical US domestic round trip: 1,000 miles each way. Short-haul and long-haul counts, once saved, replace this total instead of adding to it.`,
       `${plainNumber(miles, 0)} passenger-miles × ${plainNumber(flightKgPerPassengerMile, 3)} kg CO2e per passenger-mile = ${plainNumber(carbon, 0)} kg CO2e.`,
       `Fuel from the CO2 portion: ${plainNumber(miles * published.flightKgCo2PerPassengerMile, 0)} kg CO2 ÷ ${published.jetKgCo2PerGallon} kg per gallon = ${plainNumber(gallons, 0)} gallons.`,
       `${plainNumber(gallons, 0)} gallons × ${plainNumber(jetKwhPerGallon, 1)} kWh per gallon = ${plainNumber(energy, 0)} kWh of jet fuel.`,
       "Contrails are not in this number. Water is not included.",
     ],
   };
+}
+
+function unpricedCarNote(answers: Answers): string {
+  const choice = answers.lifestyleDetails?.carChoice;
+  if (choice === "diesel" || choice === "plugin" || choice === "other") {
+    return "This car type is saved with your habits. The model has no separate diesel, plug-in hybrid, or other factor, so these miles keep the car factor already in your estimate.";
+  }
+  return "";
 }
 
 function heatingLine(answers: Answers): ImpactLine {
@@ -327,17 +461,16 @@ function heatingLine(answers: Answers): ImpactLine {
 }
 
 function showerLine(answers: Answers): ImpactLine {
-  const minutes = resolvedNumber(answers.showerMinutes, assumptions.typicalShowerMinutes);
-  const gallons =
-    minutes *
-    assumptions.showerGallonsPerMinute *
-    assumptions.showersPerDay *
-    assumptions.daysPerYear;
+  const details = answers.homeDetails;
+  const minutes = resolvedNumber(details?.showerMinutes ?? answers.showerMinutes, assumptions.typicalShowerMinutes);
+  const perYear = assumptions.showersPerDay * assumptions.daysPerYear;
+  const gallons = minutes * assumptions.showerGallonsPerMinute * perYear;
   const energy = gallons * waterHeatKwhPerGallon;
   const source = resolvedHeat(answers.heatSource);
   const carbon = source === "gas" ? energy * gasKgPerKwh : energy * gridKgPerKwh;
   const sourceLabel = source === "gas" ? "gas" : "electricity";
   const factor = source === "gas" ? gasKgPerKwh : gridKgPerKwh;
+  const frequency = `${plainNumber(assumptions.showersPerDay, 2)} showers a day × ${assumptions.daysPerYear} days`;
   return {
     id: "showers",
     habitIds: [],
@@ -350,13 +483,97 @@ function showerLine(answers: Answers): ImpactLine {
     energyKind: "site",
     factorIds: ["shower-hot-water", source === "gas" ? "gas-carbon" : "grid-carbon"],
     steps: [
-      `EPA WaterSense figures: ${plainNumber(minutes, 0)} minutes × ${plainNumber(assumptions.showerGallonsPerMinute, 1)} gallons per minute × ${plainNumber(assumptions.showersPerDay, 2)} showers a day × ${assumptions.daysPerYear} days = ${plainNumber(gallons, 0)} gallons of hot water a year.`,
+      `EPA WaterSense figures: ${plainNumber(minutes, 0)} minutes × ${plainNumber(assumptions.showerGallonsPerMinute, 1)} gallons per minute × ${frequency} = ${plainNumber(gallons, 0)} gallons of hot water a year. The survey asks for length, so how often stays at this 0.67-a-day assumption.`,
       minutes < assumptions.typicalShowerMinutes
         ? `That is ${plainNumber(assumptions.typicalShowerMinutes - minutes, 0)} minutes shorter than the typical ${plainNumber(assumptions.typicalShowerMinutes, 0)}-minute shower.`
         : `The typical shower in this model is ${plainNumber(assumptions.typicalShowerMinutes, 0)} minutes. A shorter-shower change cuts two minutes.`,
       `${plainNumber(gallons, 0)} gallons × ${plainNumber(assumptions.waterLbPerGallon, 2)} lb × ${plainNumber(assumptions.waterHeatRiseF, 0)}°F ÷ ${plainNumber(published.btuPerKwh, 0)} Btu/kWh = ${plainNumber(energy, 0)} kWh to heat the water.`,
       `${plainNumber(energy, 0)} kWh of ${sourceLabel} × ${plainNumber(factor, 3)} kg CO2e per kWh = ${plainNumber(carbon, 0)} kg CO2e.`,
-      "Tap-water volume is not added to the water total. This is one person's showers, not a whole household.",
+      "Tap-water volume is not added to the water total. This is one person's showers, not the home's space heating, laundry, or dishwasher.",
+    ],
+  };
+}
+
+function householdLines(answers: Answers): ImpactLine[] {
+  if (!answers.homeDetails) return [];
+  return [laundryLine(answers), dishwasherLine(answers)];
+}
+
+function laundryLine(answers: Answers): ImpactLine {
+  const details = answers.homeDetails;
+  const loadsPerWeek = resolvedNumber(
+    details ? resolvedLaundryLoads(details) : null,
+    assumptions.typicalLaundryLoadsPerWeek,
+  );
+  const loads = loadsPerWeek * assumptions.weeksPerYear;
+  const hotShare = washHotShare(details?.washTemp ?? null);
+  const gallons = loads * assumptions.washGallonsPerLoad * hotShare;
+  const waterKwh = gallons * waterHeatKwhPerGallon;
+  const machineKwh = loads * assumptions.washerKwhPerLoad;
+  const dryShare = dryerFraction(details?.dryMethod ?? null, details?.dryerPercent ?? null);
+  const dryerKwh = loads * dryShare * assumptions.dryerKwhPerLoad;
+  const source = resolvedHeat(answers.heatSource);
+  const waterCarbon = source === "gas" ? waterKwh * gasKgPerKwh : waterKwh * gridKgPerKwh;
+  const electricCarbon = (machineKwh + dryerKwh) * gridKgPerKwh;
+  const carbon = waterCarbon + electricCarbon;
+  const energy = waterKwh + machineKwh + dryerKwh;
+  const tempLabel = details?.washTemp ?? "warm";
+  const dryLabel = details?.dryMethod ?? "mixed";
+  return {
+    id: "laundry",
+    habitIds: [],
+    category: "home",
+    title: "Laundry",
+    carbon,
+    water: 0,
+    energy,
+    waterKind: "none",
+    energyKind: "site",
+    factorIds: ["laundry-energy", ...(source === "gas" ? ["gas-carbon", "grid-carbon"] : ["grid-carbon"])],
+    steps: [
+      details?.laundryFrequency
+        ? `${laundryFrequencyLabel(details.laundryFrequency)} is ${plainNumber(loadsPerWeek, 2)} loads a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(loads, 0)} loads a year.`
+        : details?.laundryLoadsPerWeek === null || details?.laundryLoadsPerWeek === undefined
+          ? `How often was left blank, so this uses ${plainNumber(assumptions.typicalLaundryLoadsPerWeek, 0)} loads a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(loads, 0)} loads a year. A blank is not zero.`
+          : `An earlier answer of ${plainNumber(loadsPerWeek, 1)} loads a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(loads, 0)} loads a year.`,
+      `${plainNumber(loads, 0)} loads × ${plainNumber(assumptions.washerKwhPerLoad, 1)} kWh to run the washer = ${plainNumber(machineKwh, 0)} kWh of electricity.`,
+      `${tempLabel} water heats ${plainNumber(hotShare * 100, 0)}% of ${plainNumber(assumptions.washGallonsPerLoad, 0)} gallons a load: ${plainNumber(gallons, 0)} gallons, ${plainNumber(waterKwh, 0)} kWh.`,
+      `${dryLabel} drying uses a tumble dryer for ${plainNumber(dryShare * 100, 0)}% of loads × ${plainNumber(assumptions.dryerKwhPerLoad, 0)} kWh = ${plainNumber(dryerKwh, 0)} kWh of electricity.`,
+      `Washer and dryer electricity: ${plainNumber(machineKwh + dryerKwh, 0)} kWh × ${plainNumber(gridKgPerKwh, 3)} kg CO2e per kWh = ${plainNumber(electricCarbon, 0)} kg CO2e.`,
+      `Hot water uses the home's ${source === "gas" ? "gas" : "electric"} heat: ${plainNumber(waterKwh, 0)} kWh × ${plainNumber(source === "gas" ? gasKgPerKwh : gridKgPerKwh, 3)} = ${plainNumber(waterCarbon, 0)} kg CO2e.`,
+      "These loads are the ones you wash. They are not divided again, and they are not added to space heating.",
+    ],
+  };
+}
+
+function dishwasherLine(answers: Answers): ImpactLine {
+  const perWeek = resolvedNumber(
+    answers.homeDetails ? resolvedDishwasherCycles(answers.homeDetails) : null,
+    assumptions.typicalDishwasherPerWeek,
+  );
+  const cycles = perWeek * assumptions.weeksPerYear;
+  const energy = cycles * assumptions.dishwasherKwhPerCycle;
+  const carbon = energy * gridKgPerKwh;
+  return {
+    id: "dishwasher",
+    habitIds: [],
+    category: "home",
+    title: "Dishwasher",
+    carbon,
+    water: 0,
+    energy,
+    waterKind: "none",
+    energyKind: "site",
+    factorIds: ["dishwasher-energy", "grid-carbon"],
+    steps: [
+      answers.homeDetails?.dishwasherFrequency
+        ? `${dishwasherFrequencyLabel(answers.homeDetails.dishwasherFrequency)} is ${plainNumber(perWeek, 2)} cycles a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(cycles, 0)} cycles a year.`
+        : answers.homeDetails?.dishwasherPerWeek === null || answers.homeDetails?.dishwasherPerWeek === undefined
+          ? `How often was left blank, so this uses ${plainNumber(assumptions.typicalDishwasherPerWeek, 0)} cycles a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(cycles, 0)} cycles a year. A blank is not zero.`
+          : `An earlier answer of ${plainNumber(perWeek, 1)} cycles a week × ${assumptions.weeksPerYear} weeks = ${plainNumber(cycles, 0)} cycles a year.`,
+      `${plainNumber(cycles, 0)} × ${plainNumber(assumptions.dishwasherKwhPerCycle, 1)} kWh of electricity, including water the machine heats = ${plainNumber(energy, 0)} kWh.`,
+      `${plainNumber(energy, 0)} kWh × ${plainNumber(gridKgPerKwh, 3)} kg CO2e per kWh = ${plainNumber(carbon, 0)} kg CO2e.`,
+      "This electricity is not added to space heating or to the laundry line.",
     ],
   };
 }
@@ -391,8 +608,22 @@ function clothesLine(answers: Answers): ImpactLine {
       `${plainNumber(newItems, 1)} × ${plainNumber(garmentKgCo2e, 1)} kg CO2e of fiber = ${plainNumber(carbon, 0)} kg CO2e.`,
       `${plainNumber(newItems, 1)} × ${plainNumber(garmentLiters, 0)} L of fiber water = ${plainNumber(water, 0)} L of virtual water.`,
       `Energy is not published beside that fiber carbon. ${plainNumber(carbon, 0)} kg CO2e ÷ ${plainNumber(dieselKgPerKwh, 3)} kg CO2 per kWh of diesel ≈ ${plainNumber(energy, 0)} kWh. That translation is rough.`,
-    ],
+      clothesSourceNote(answers),
+    ].filter((step): step is string => step !== ""),
   };
+}
+
+function clothesSourceNote(answers: Answers): string {
+  const sources = answers.lifestyleDetails?.clothesSources ?? [];
+  const used = sources.some((item) => item === "secondhand" || item === "swap");
+  const boughtNew = sources.some((item) => item === "fast-fashion" || item === "other-retail");
+  if (used && boughtNew) {
+    return "You selected both new and secondhand sources. This estimate does not guess that mix, so it keeps the secondhand share already saved.";
+  }
+  if (answers.lifestyleDetails?.clothesRepair) {
+    return "How often you repair clothes is saved with your habits. It does not add a second cut on top of buying fewer new items.";
+  }
+  return "";
 }
 
 function ordersLine(answers: Answers): ImpactLine {

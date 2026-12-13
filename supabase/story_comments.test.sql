@@ -1,4 +1,5 @@
--- Run this in the Supabase SQL editor only after supabase/story_comments.sql has committed.
+-- Run this in the Supabase SQL editor only after supabase/story_comments.sql
+-- and supabase/comment_threads.sql have committed.
 -- Then run supabase/story_comments.sql a second time and run the read-only checks at the bottom.
 -- This behavior test rolls back. It does not keep comments or change profiles.
 -- It needs two existing profiles and the sample story alex-monday.
@@ -89,17 +90,14 @@ begin
   values ('alex-monday', person_b, parent_comment, 'A reply')
   returning id into reply_comment;
 
-  begin
-    insert into public.story_comments (story_id, author_id, parent_id, body)
-    values ('alex-monday', person_b, reply_comment, 'A reply to a reply')
-    returning id into nested_id;
-    raise exception 'A reply to another reply was saved.';
-  exception
-    when others then
-      if sqlerrm not like '%Replies answer one comment on the same story%' then
-        raise;
-      end if;
-  end;
+  insert into public.story_comments (story_id, author_id, parent_id, body)
+  values ('alex-monday', person_b, reply_comment, 'A reply to a reply')
+  returning id into nested_id;
+
+  if nested_id is null
+     or (select comment.parent_id from public.story_comments as comment where comment.id = nested_id) is distinct from reply_comment then
+    raise exception 'A reply to another reply was not saved.';
+  end if;
 
   update public.story_comments
   set body = 'stolen'
@@ -214,7 +212,9 @@ begin
     raise exception 'Profiles, footprints, or stories changed during the comment test.';
   end if;
 
-  if (select count(*) from public.story_comments) <> comment_count + 2 then
+  if (select count(*) from public.story_comments) <> comment_count + 3
+     or not exists (select 1 from public.story_comments where id = nested_id)
+     or (select comment.parent_id from public.story_comments as comment where comment.id = nested_id) is distinct from reply_comment then
     raise exception 'Hiding a comment removed a row.';
   end if;
 end

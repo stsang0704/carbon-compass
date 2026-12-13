@@ -29,18 +29,62 @@ export function demoCommentCount(storyId: string): number {
   return demoThreads(storyId).reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
 }
 
+export function mentionHandle(comment: StoryComment, handles: Record<string, string> = {}): string {
+  const username = handles[comment.authorId];
+  if (username) return username;
+  const fromName = comment.authorName.trim().replace(/^@+/, "").replace(/[^\w]+/g, "");
+  return fromName || "Member";
+}
+
 export function groupComments(rows: StoryComment[]): StoryThread[] {
-  const tops = rows.filter((row) => !row.parentId);
-  const used = new Set(tops.map((row) => row.id));
-  const threads = tops.map((top) => ({
-    ...top,
-    replies: rows.filter((row) => row.parentId === top.id),
-  }));
-  for (const row of rows) {
-    if (!row.parentId || used.has(row.parentId)) continue;
-    threads.push({ ...row, parentId: null, replies: [] });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  function nearestVisibleAncestor(row: StoryComment): StoryComment | null {
+    let parentId = row.parentId;
+    const seen = new Set<string>();
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) return null;
+      if (!parent.deletedAt) return parent;
+      parentId = parent.parentId;
+    }
+    return null;
   }
-  return threads;
+
+  function threadHead(row: StoryComment): StoryComment | null {
+    if (row.deletedAt) return null;
+    let current = row;
+    const seen = new Set<string>();
+    while (!seen.has(current.id)) {
+      seen.add(current.id);
+      const parent = nearestVisibleAncestor(current);
+      if (!parent) return current;
+      current = parent;
+    }
+    return current;
+  }
+
+  const repliesByHead = new Map<string, StoryComment[]>();
+  const heads: StoryComment[] = [];
+  for (const row of rows) {
+    const head = threadHead(row);
+    if (!head) continue;
+    if (head.id === row.id) {
+      heads.push(row);
+      continue;
+    }
+    const list = repliesByHead.get(head.id) ?? [];
+    list.push(row);
+    repliesByHead.set(head.id, list);
+  }
+
+  return heads
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .map((comment) => ({
+      ...comment,
+      replies: (repliesByHead.get(comment.id) ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    }));
 }
 
 export async function fetchStoryComments(storyIds: string[]): Promise<{ comments: StoryComment[]; error: string | null }> {
@@ -129,8 +173,11 @@ function commentError(message: string): string {
   if (/only the story author can reply/i.test(message)) {
     return "Replies are still limited to the story author. Run the updated supabase/story_comments.sql in the Supabase SQL editor.";
   }
+  if (/deleted comment cannot be replied to/i.test(message)) {
+    return "That comment is no longer available.";
+  }
   if (/replies answer one comment on the same story/i.test(message)) {
-    return "A reply has to answer a comment on this same story.";
+    return "Replies stay on this post. Replying to a reply needs supabase/comment_threads.sql in the Supabase SQL editor.";
   }
   return message;
 }

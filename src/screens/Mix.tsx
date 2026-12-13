@@ -94,6 +94,7 @@ function PotentialView({ baseline, scenario, selected, onRemove, onBack, onPlan,
           title="Your Potential Savings"
           footprint={next}
           before={current}
+          activeCategories={selected.map((id) => recommendationById(id).category)}
         />
       ) : (
         <button className="btn-primary" type="button" onClick={onPlan}>
