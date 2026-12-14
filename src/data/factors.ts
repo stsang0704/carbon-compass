@@ -213,6 +213,9 @@ export const railKgPerPassengerMile = passengerKg(
   published.railN2oGramsPerPassengerMile,
 );
 
+/** Average of the EPA bus and intercity rail passenger-mile factors. The survey no longer asks which one. */
+export const publicTransitKgPerPassengerMile = (busKgPerPassengerMile + railKgPerPassengerMile) / 2;
+
 export const gasolineKwhPerGallon =
   published.gasolineBtuPerGallon / published.btuPerKwh;
 

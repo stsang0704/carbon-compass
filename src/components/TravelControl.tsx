@@ -4,14 +4,13 @@ import {
   allDrivingShare,
   emptyTravelShare,
   isTravelShare,
-  transitOptions,
   travelIsComplete,
   travelModes,
   travelRemainder,
   travelSum,
   vehicleOptions,
 } from "../data/travel";
-import type { Answers, TransitType, TravelMode, TravelShare, VehicleType } from "../model/types";
+import type { Answers, TravelMode, TravelShare, VehicleType } from "../model/types";
 
 type Props = {
   answers: Answers;
@@ -54,7 +53,7 @@ export function TravelControl({ answers, onChange, hideVehicle = false }: Props)
     setDrafts((current) => ({ ...current, [id]: raw }));
     const parsed = raw.trim() === "" ? 0 : Number(raw);
     if (!Number.isFinite(parsed) || parsed < 0) return;
-    const next = { ...shareRef.current, [id]: Math.min(100, parsed) };
+    const next = { ...shareRef.current, [id]: parsed };
     shareRef.current = next;
     commit(next);
   }
@@ -68,25 +67,29 @@ export function TravelControl({ answers, onChange, hideVehicle = false }: Props)
   }
 
   return (
-    <div className="stack diet-control">
-      <label className="stack entry-block">
-        <input
-          className="entry-field value-input"
-          type="text"
-          inputMode="decimal"
-          value={milesDraft}
-          placeholder={numericPlaceholder}
-          aria-label="miles a week"
-          onChange={(event) => setMiles(event.target.value)}
-        />
-        <span className="entry-suffix">miles a week, all everyday travel</span>
-      </label>
+    <div className="travel-questions">
+      <section className="control-card stack">
+        <p className="travel-miles-label">How many miles do you travel every week?</p>
+        <label className="stack entry-block">
+          <input
+            className="entry-field value-input"
+            type="text"
+            inputMode="decimal"
+            value={milesDraft}
+            placeholder={numericPlaceholder}
+            aria-label="miles a week"
+            onChange={(event) => setMiles(event.target.value)}
+          />
+          <span className="entry-suffix">miles a week, all everyday travel</span>
+        </label>
+      </section>
+      <section className="control-card stack diet-control">
       <TravelDonut share={share} />
       <p className={`diet-status ${complete ? "ok" : remaining < 0 ? "over" : "remain"}`}>
         {complete
           ? "These add up to 100% of that distance."
           : remaining > 0
-            ? `${plainPercent(remaining)}% of the distance is still unassigned.`
+            ? `${plainPercent(remaining)}% remaining to reach 100% of that distance.`
             : `${plainPercent(Math.abs(remaining))}% over 100%. Reduce one or more methods to continue.`}
       </p>
       <div className="diet-rows">
@@ -96,16 +99,6 @@ export function TravelControl({ answers, onChange, hideVehicle = false }: Props)
             <span className="diet-copy">
               <span className="diet-label">{mode.label}</span>
               <strong className="diet-live">{plainPercent(share[mode.id])}%</strong>
-              <input
-                className="travel-slider"
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.min(100, Math.max(0, share[mode.id]))}
-                aria-label={`${mode.label} share of distance`}
-                onChange={(event) => setMode(mode.id, event.target.value)}
-              />
             </span>
             <input
               className="diet-percent"
@@ -120,7 +113,7 @@ export function TravelControl({ answers, onChange, hideVehicle = false }: Props)
           </label>
         ))}
       </div>
-      <p className="quiet diet-total">Total {plainPercent(total)}% of the distance</p>
+      <p className="quiet diet-total">Total {plainPercent(total)}%</p>
       {!hideVehicle && share.driving > 0 ? (
         <fieldset className="stack">
           <legend>What do you usually drive?</legend>
@@ -138,23 +131,7 @@ export function TravelControl({ answers, onChange, hideVehicle = false }: Props)
           ))}
         </fieldset>
       ) : null}
-      {share.transit > 0 ? (
-        <fieldset className="stack">
-          <legend>What public transportation do you usually use?</legend>
-          {transitOptions.map((option) => (
-            <button
-              key={option.value}
-              className="choice"
-              type="button"
-              aria-pressed={(answers.transitType ?? "bus") === option.value}
-              onClick={() => commit(shareRef.current, { transitType: option.value as TransitType })}
-            >
-              <strong>{option.label}</strong>
-              <p className="quiet">{option.hint}</p>
-            </button>
-          ))}
-        </fieldset>
-      ) : null}
+      </section>
     </div>
   );
 }

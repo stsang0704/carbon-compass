@@ -4,14 +4,13 @@ import {
   chickenPorkLitersPerKg,
   chickenPorkMjPerKg,
   dieselKgPerKwh,
-  busKgPerPassengerMile,
+  publicTransitKgPerPassengerMile,
   electricKwhPerMile,
   flightKgPerPassengerMile,
   longHaulKgPerPassengerMile,
   shortHaulKgPerPassengerMile,
   hybridKgCo2ePerMile,
   hybridKwhPerMile,
-  railKgPerPassengerMile,
   garmentKgCo2e,
   garmentLiters,
   gasKgPerKwh,
@@ -292,8 +291,7 @@ function drivingLine(answers: Answers, drivingPercent: number | null): ImpactLin
 function modeLine(answers: Answers, mode: "walking" | "cycling" | "transit", percent: number, weekly: number): ImpactLine {
   const portion = (weekly * percent) / 100;
   const miles = portion * assumptions.weeksPerYear;
-  const transit = answers.transitType ?? "bus";
-  const perMile = mode === "transit" ? transitKg(transit) : 0;
+  const perMile = mode === "transit" ? publicTransitKgPerPassengerMile : 0;
   const carbon = miles * perMile;
   return {
     id: mode,
@@ -305,12 +303,11 @@ function modeLine(answers: Answers, mode: "walking" | "cycling" | "transit", per
     energy: 0,
     waterKind: "none",
     energyKind: "none",
-    factorIds:
-      mode === "transit" ? (transit === "rail" ? ["rail-travel"] : transit === "mixed" ? ["bus-travel", "rail-travel"] : ["bus-travel"]) : [],
+    factorIds: mode === "transit" ? ["bus-travel", "rail-travel"] : [],
     steps: [
       distanceStep(answers, weekly, percent, miles),
       mode === "transit"
-        ? `${plainNumber(miles, 0)} passenger-miles × ${plainNumber(perMile, 3)} kg CO2e per passenger-mile = ${plainNumber(carbon, 0)} kg CO2e.`
+        ? `${plainNumber(miles, 0)} passenger-miles × ${plainNumber(perMile, 3)} kg CO2e per passenger-mile = ${plainNumber(carbon, 0)} kg CO2e. This is the average of the EPA bus and intercity rail factors.`
         : "No fuel is added. The food that powers a walk or ride is already in the diet, so it is not counted again here.",
       "This share is part of the same weekly distance as driving. It is not an extra trip, and flights are not included.",
     ],
@@ -336,11 +333,6 @@ function vehicleKg(vehicle: Answers["vehicleType"]): number {
   return published.vehicleKgCo2ePerMile;
 }
 
-function transitKg(transit: Answers["transitType"]): number {
-  if (transit === "rail") return railKgPerPassengerMile;
-  if (transit === "mixed") return (busKgPerPassengerMile + railKgPerPassengerMile) / 2;
-  return busKgPerPassengerMile;
-}
 
 
 function flightLine(answers: Answers): ImpactLine {

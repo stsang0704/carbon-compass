@@ -375,9 +375,10 @@ function TravelRecommendations() {
         <li>Combining errands multiplies the miles you still drive by 0.85.</li>
         <li>Walking or cycling removes 10 driving miles a week. Those miles add no fuel.</li>
         <li>
-          Using the bus more often moves 10 miles a week onto a bus. Replacing regular journeys moves half the miles
-          you still drive. The gasoline-car factor is 0.393 kg CO2e per mile. The bus factor stays in the year, so the
-          mile counter drops only by the difference.
+          Using public transportation more often moves 10 miles a week onto that share. Replacing regular journeys moves
+          half the miles you still drive. The gasoline-car factor is 0.393 kg CO2e per mile. Public transportation uses
+          the average of the EPA bus and intercity rail factors and stays in the year, so the mile counter drops only
+          by the difference.
         </li>
         <li>
           One fewer domestic flight removes one 2,000-passenger-mile round trip, the medium-haul distance already used

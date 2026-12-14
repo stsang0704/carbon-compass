@@ -1,6 +1,6 @@
 import {
   assumptions,
-  busKgPerPassengerMile,
+  publicTransitKgPerPassengerMile,
   flightKgPerPassengerMile,
   longHaulKgPerPassengerMile,
   published,
@@ -198,8 +198,8 @@ export const recommendations: Recommendation[] = [
     depth: "further",
     difficulty: "moderate",
     title: "Use public transportation",
-    how: "Use the bus for about half the miles you still drive. The bus ride stays in the total, so only the difference between the car and the bus is saved.",
-    why: "A bus uses less fuel per person than a car carrying one person. The saving is that difference, not the whole car mile.",
+    how: "Use public transportation for about half the miles you still drive. That ride stays in the total, so only the difference between the car and public transportation is saved.",
+    why: "Public transportation uses the average of the EPA bus and intercity rail factors. The saving is that difference, not the whole car mile.",
     apply: (current) => shiftHalfTheMilesToBus(current),
   },
   {
@@ -208,8 +208,8 @@ export const recommendations: Recommendation[] = [
     depth: "ease",
     difficulty: "easy",
     title: "Use public transportation more frequently",
-    how: "Move 10 miles a week that you still drive onto a bus. The bus emissions stay in the year.",
-    why: "A smaller shift than replacing half your driving. The model uses the EPA bus factor and keeps those passenger-miles.",
+    how: "Move 10 miles a week that you still drive onto public transportation. Those passenger-miles stay in the year.",
+    why: "A smaller shift than replacing half your driving. The model uses the average of the EPA bus and intercity rail factors and keeps those passenger-miles.",
     apply: (current) => shiftMilesToBus(current, assumptions.frequentTransitMilesPerWeek),
   },
   {
@@ -962,7 +962,7 @@ function shiftMilesToBus(current: Answers, milesShifted: number): Answers {
     return { ...current, travelShare: moveDrivingShare(current.travelShare, miles, milesShifted, "transit") };
   }
   const moved = Math.min(miles, Math.max(0, milesShifted));
-  const kept = busKgPerPassengerMile / published.vehicleKgCo2ePerMile;
+  const kept = publicTransitKgPerPassengerMile / published.vehicleKgCo2ePerMile;
   const avoided = moved * Math.max(0, 1 - kept);
   return setField(current, "milesPerWeek", Math.max(0, miles - avoided));
 }

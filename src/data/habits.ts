@@ -73,9 +73,9 @@ export const habits: HabitMeta[] = [
     id: "milesPerWeek",
     category: "travel",
     name: "Everyday travel",
-    question: "How far do you travel in a typical week?",
+    question: "How many miles do you travel every week?",
     detail: "Enter miles, excluding flights. Then split that same distance by how you cover it. The percentages are shares of miles, not extra trips.",
-    why: "Walking and cycling add no fuel here. A bus, train, gasoline car, hybrid, and electric car each use a different per-mile factor. The same weekly distance is split once, so it is not also counted as extra driving.",
+    why: "Walking and cycling add no fuel here. Public transportation uses the average of the EPA bus and intercity rail factors. Driving uses the car you select. The same weekly distance is split once, so those miles are not counted again.",
     control: { type: "entry", suffix: "miles a week" },
   },
   {

@@ -1623,6 +1623,20 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+.travel-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.travel-miles-label {
+  margin: 0;
+  color: var(--forest);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .diet-control {
   gap: 14px;
 }
@@ -1636,11 +1650,6 @@ input[type="range"]::-moz-range-thumb {
 .diet-control legend {
   margin-bottom: 8px;
   font-weight: 650;
-}
-
-.travel-slider {
-  width: 100%;
-  margin-top: 4px;
 }
 
 .diet-donut {

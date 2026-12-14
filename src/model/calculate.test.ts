@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assumptions,
   chickenPorkKgCo2ePerKg,
+  publicTransitKgPerPassengerMile,
   published,
   usPerCapitaKgCo2e,
 } from "../data/factors";
@@ -281,6 +282,13 @@ describe("calculate", () => {
       legacy.lines.find((line) => line.id === "flights")?.carbon ?? 0,
       6,
     );
+    const rail = calculate({ ...starterAnswers, travelShare: { walking: 25, transit: 25, driving: 25, cycling: 25 }, transitType: "rail" });
+    const mixed = calculate({ ...starterAnswers, travelShare: { walking: 25, transit: 25, driving: 25, cycling: 25 }, transitType: "mixed" });
+    expect(rail.lines.find((line) => line.id === "transit")?.carbon).toBeCloseTo(transit, 6);
+    expect(mixed.lines.find((line) => line.id === "transit")?.carbon).toBeCloseTo(transit, 6);
+    const weekly = starterAnswers.milesPerWeek ?? 0;
+    const transitMiles = weekly * 0.25 * assumptions.weeksPerYear;
+    expect(transit).toBeCloseTo(transitMiles * publicTransitKgPerPassengerMile, 4);
   });
 
   it("leaves laundry and the dishwasher out until household details are added", () => {

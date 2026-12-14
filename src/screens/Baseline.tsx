@@ -42,7 +42,7 @@ export function Baseline({
           <p className="kicker">
             {category?.label ?? "Now"} · {step + 1} of {habits.length}
           </p>
-          <h2>{habit.question}</h2>
+          <h2>{habit.id === "milesPerWeek" ? habit.name : habit.question}</h2>
           <p className="lede">{habit.detail}</p>
         </>
       }

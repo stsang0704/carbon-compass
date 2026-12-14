@@ -28,6 +28,15 @@ export function HabitControl({ id, value, baseline, onChange, answers, onAnswers
   const habit = habitMeta(id);
   const control = habit.control;
 
+  if (id === "milesPerWeek" && answers && onAnswers) {
+    return (
+      <div className="stack">
+        <TravelControl answers={answers} onChange={onAnswers} hideVehicle={hideVehicle} />
+        {showFeel ? <p className="feel">{feel(id, baseline, value)}</p> : null}
+      </div>
+    );
+  }
+
   return (
     <div className="stack control-card">
       {control.type === "diet" ? (
@@ -35,8 +44,6 @@ export function HabitControl({ id, value, baseline, onChange, answers, onAnswers
           value={isDietShare(value) ? value : emptyDietShare}
           onChange={(next) => onChange(next as Answers[HabitId])}
         />
-      ) : id === "milesPerWeek" && answers && onAnswers ? (
-        <TravelControl answers={answers} onChange={onAnswers} hideVehicle={hideVehicle} />
       ) : control.type === "entry" ? (
         <EntryControl
           key={id}
