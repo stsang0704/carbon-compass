@@ -50,6 +50,11 @@ function PotentialBars({
 }) {
   const savedKg = Math.max(0, before.totals.carbon - footprint.totals.carbon);
   const trees = treeEquivalent(savedKg);
+  const engagedIds = activeCategories ? [...new Set(activeCategories)] : null;
+  const anySelected = engagedIds ? engagedIds.length > 0 : Math.round(savedKg) > 0;
+  const visibleCategories = engagedIds
+    ? categories.filter((category) => engagedIds.includes(category.id))
+    : categories;
   return (
     <section className="breakdown potential-savings">
       <h3>{title}</h3>
@@ -74,24 +79,26 @@ function PotentialBars({
               Possible if you put these changes into practice. This is not carbon you have already saved.
             </p>
           </>
-        ) : (
+        ) : anySelected ? (
           <p className="savings-note">
             Choose a change above. What you could save will show up here once it lowers the original survey.
           </p>
+        ) : (
+          <p className="savings-note">Explore changes that work for you. Every small step makes a difference.</p>
         )}
       </article>
+      {visibleCategories.length > 0 ? (
       <div className="breakdown-list">
-        {categories.map((category) => {
+        {visibleCategories.map((category) => {
           const originalKg = before.byCategory[category.id].carbon;
           const scenarioKg = footprint.byCategory[category.id].carbon;
           const bar = potentialCategoryBar(originalKg, scenarioKg);
-          const engaged = activeCategories
-            ? activeCategories.includes(category.id)
-            : Math.round(bar.savingsKg) > 0;
+          const engaged = engagedIds ? true : Math.round(bar.savingsKg) > 0;
           const showReduction = engaged && Math.round(bar.savingsKg) > 0;
           const share = formatPotentialShare(bar.savingsKg, bar.originalKg);
           const tonnes = formatPotentialPair(bar.originalKg, bar.nextKg);
           const savingsWidth = Math.min(100, bar.greyPercent);
+          if (!engaged) return null;
           return (
             <article key={category.id} className="breakdown-card">
               <div className="breakdown-head is-static">
@@ -110,11 +117,7 @@ function PotentialBars({
                       </span>
                     </>
                   ) : (
-                    <span className="quiet">
-                      {engaged
-                        ? "These selections do not lower this estimate."
-                        : "Explore changes at your own pace."}
-                    </span>
+                    <span className="quiet">These selections do not lower this estimate.</span>
                   )}
                   {showReduction && bar.inconsistent ? (
                     <span className="quiet">
@@ -128,6 +131,7 @@ function PotentialBars({
           );
         })}
       </div>
+      ) : null}
     </section>
   );
 }
